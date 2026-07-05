@@ -1,0 +1,18 @@
+# elpaca package manager: git clones, builds, caches
+/elpaca/
+
+# native compilation cache
+/eln-cache/
+
+# auto-save state
+/auto-save-list/
+
+# byte-compiled + native-compiled artifacts
+*.elc
+*.eln
+
+# emacs backup files (rolling ~ and numbered ~N~)
+*~
+
+# transient (saved popup state)
+/transient/

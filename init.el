@@ -1,20 +1,59 @@
-;;; init.el — minimal org-mode setup for notes (synced via notes-syncd)
+;;; init.el --- entry point
 ;;;
-;;; The notes-syncd daemon keeps ~/notes/*.org in sync with CouchDB in real
-;;; time (bidirectional _changes longpoll + filesystem watch). For Emacs to
-;;; coexist with it, two things matter:
-;;;
-;;;   1. global-auto-revert-mode — reloads buffers when the daemon writes a
-;;;      remote change to disk (for buffers that are open but not dirty).
-;;;   2. Lockfile detection — notes-syncd skips writing files whose `.#<name>`
-;;;      Emacs lockfile exists (i.e. a buffer with unsaved changes), so an
-;;;      active edit is never clobbered from underneath.
-;;;
-;;; No external packages. Pure built-in org-mode as shipped by emacs-plus.
+;;; Bootstraps elpaca + use-package, sets core editor UI/file defaults,
+;;; then loads feature modules from lisp/ (org-setup, meow-setup).
+
+;;; --- elpaca bootstrap ----------------------------------------------------
+(defvar elpaca-installer-version 0.12)
+(defvar elpaca-directory (expand-file-name "elpaca/" user-emacs-directory))
+(defvar elpaca-builds-directory (expand-file-name "builds/" elpaca-directory))
+(defvar elpaca-sources-directory (expand-file-name "sources/" elpaca-directory))
+(defvar elpaca-order '(elpaca :repo "https://github.com/progfolio/elpaca.git"
+                              :ref nil :depth 1 :inherit ignore
+                              :files (:defaults "elpaca-test.el" (:exclude "extensions"))
+                              :build (:not elpaca-activate)))
+(let* ((repo  (expand-file-name "elpaca/" elpaca-sources-directory))
+       (build (expand-file-name "elpaca/" elpaca-builds-directory))
+       (order (cdr elpaca-order))
+       (default-directory repo))
+  (add-to-list 'load-path (if (file-exists-p build) build repo))
+  (unless (file-exists-p repo)
+    (make-directory repo t)
+    (when (<= emacs-major-version 28) (require 'subr-x))
+    (condition-case-unless-debug err
+        (if-let* ((buffer (pop-to-buffer-same-window "*elpaca-bootstrap*"))
+                  ((zerop (apply #'call-process `("git" nil ,buffer t "clone"
+                                                  ,@(when-let* ((depth (plist-get order :depth)))
+                                                      (list (format "--depth=%d" depth) "--no-single-branch"))
+                                                  ,(plist-get order :repo) ,repo))))
+                  ((zerop (call-process "git" nil buffer t "checkout"
+                                        (or (plist-get order :ref) "--"))))
+                  (emacs (concat invocation-directory invocation-name))
+                  ((zerop (call-process emacs nil buffer nil "-Q" "-L" "." "--batch"
+                                        "--eval" "(byte-recompile-directory \".\" 0 'force)")))
+                  ((require 'elpaca))
+                  ((elpaca-generate-autoloads "elpaca" repo)))
+            (progn (message "%s" (buffer-string)) (kill-buffer buffer))
+          (error "%s" (with-current-buffer buffer (buffer-string))))
+      ((error) (warn "%s" err) (delete-directory repo 'recursive))))
+  (unless (require 'elpaca-autoloads nil t)
+    (require 'elpaca)
+    (elpaca-generate-autoloads "elpaca" repo)
+    (let ((load-source-file-function nil)) (load "./elpaca-autoloads"))))
+(add-hook 'after-init-hook #'elpaca-process-queues)
+(elpaca `(,@elpaca-order))
+
+(elpaca elpaca-use-package
+  (elpaca-use-package-mode))
+
+(elpaca-wait)
+
+(setq use-package-always-defer t
+      use-package-always-ensure t
+      use-package-expand-minimally t)
 
 ;;; --- UI ------------------------------------------------------------------
 (setq inhibit-startup-screen t)
-(menu-bar-mode -1)
 (when (fboundp 'tool-bar-mode) (tool-bar-mode -1))
 (when (fboundp 'scroll-bar-mode) (scroll-bar-mode -1))
 
@@ -28,54 +67,15 @@
 ;;; --- files ---------------------------------------------------------------
 (recentf-mode 1)
 (save-place-mode 1)
-(setq backup-by-copying t
-      delete-old-versions t
-      kept-new-versions 6
-      kept-old-versions 2
-      version-control t)
-
-;;; --- auto-revert: this is what makes the daemon's writes appear ---------
-(global-auto-revert-mode 1)
-(setq auto-revert-verbose nil
-      auto-revert-interval 1)                  ; re-check every second
-
-;;; --- org-mode ------------------------------------------------------------
-(setq org-directory (expand-file-name "~/notes"))
-(setq org-agenda-files (list org-directory))
-(setq org-default-notes-file (expand-file-name "inbox.org" org-directory))
-
-(setq org-startup-indented t                   ; virtual indentation
-      org-startup-folded 'show2levels          ; gentle initial folding
-      org-pretty-entities t
-      org-hide-leading-stars t
-      org-adapt-indentation nil
-      org-blank-before-new-entry '((heading . nil) (plain-list-item . nil))
-      org-catch-invisible-edits 'show-and-error)
-
-(add-hook 'org-mode-hook #'visual-line-mode)
-(add-hook 'org-mode-hook #'(lambda () (setq line-spacing 0.15)))
-
-;;; --- capture: mirrors the old nvim quick-note / meeting commands --------
-(setq org-capture-templates
-      `(("i" "inbox" entry
-         (file ,(expand-file-name "inbox.org" org-directory))
-         "* %?\n:PROPERTIES:\n:CREATED: %U\n:END:\n%i\n"
-         :empty-lines 1)
-        ("m" "meeting" entry
-         (file+olp "mt.org" "Meetings")
-         "* %^{Topic}\n:PROPERTIES:\n:CREATED: %U\n:END:\n%?\n"
-         :empty-lines 1)
-        ("d" "daily journal" entry
-         (file+olp+datetree "journal.org")
-         "* %^{Title}\n%U\n%?\n"
-         :empty-lines 1)))
-(global-set-key (kbd "C-c c") #'org-capture)
-(global-set-key (kbd "C-c a") #'org-agenda)
-
-;;; --- key bindings --------------------------------------------------------
-(global-set-key (kbd "C-c l") #'org-store-link)
-(global-set-key (kbd "C-x C-b") #'ibuffer)
+(setq make-backup-files nil           ; no file.~ / file.~N~ backups
+      auto-save-default nil           ; no #file# auto-saves
+      create-lockfiles nil)           ; no .#file lock symlinks
 
 ;;; --- prefer utf-8 --------------------------------------------------------
 (prefer-coding-system 'utf-8)
 (set-language-environment "UTF-8")
+
+;;; --- modules -------------------------------------------------------------
+(add-to-list 'load-path (expand-file-name "lisp/" user-emacs-directory))
+(require 'org-setup)
+(require 'meow-setup)
