@@ -1,21 +1,43 @@
 ;;; org-setup.el --- Org mode + notes-syncd coexistence -*- lexical-binding: t; -*-
 ;;;
 ;;; The notes-syncd daemon keeps ~/notes/*.org in sync with CouchDB in real
-;;; time (bidirectional _changes longpoll + filesystem watch). For Emacs to
-;;; coexist with it, two things matter:
+;;; time (bidirectional _changes longpoll + filesystem watch). Emacs
+;;; coexists with it as follows:
 ;;;
-;;;   1. global-auto-revert-mode — reloads buffers when the daemon writes a
-;;;      remote change to disk (for buffers that are open but not dirty).
-;;;   2. Lockfile detection — notes-syncd skips writing files whose `.#<name>`
-;;;      Emacs lockfile exists (i.e. a buffer with unsaved changes), so an
-;;;      active edit is never clobbered from underneath.
+;;;   1. No auxiliary files. Backups (file~), auto-save files (#file#), and
+;;;      lockfiles (.#file) are all disabled — the daemon watches only the
+;;;      real file, and detects active editing by mtime (a file written
+;;;      within the last ~3s is assumed to be mid-edit).
+;;;   2. Auto-save to the real file. `auto-save-visited-mode' writes the
+;;;      buffer to its visited file every few keystrokes / seconds of idle,
+;;;      so disk always mirrors what's on screen — no manual C-x C-s needed.
+;;;      This is what makes `create-lockfiles nil' safe: there is never a
+;;;      long-lived dirty buffer for the daemon to clobber.
+;;;   3. global-auto-revert-mode reloads buffers when the daemon writes a
+;;;      remote change to disk (only for buffers that are clean, i.e. not
+;;;      being actively edited).
+;;;
+;;; NOTE: do NOT set `auto-save-default' to nil — that disables the entire
+;;; auto-save mechanism that `auto-save-visited-mode' depends on (verified:
+;;; with it nil, autosave never fires). The #file# files are eliminated by
+;;; `auto-save-visited-mode' itself, which sets buffer-auto-save-file-name
+;;; to nil so no separate #file# is ever created.
 ;;;
 ;;; Uses the built-in org-mode as shipped by emacs-plus — no external packages.
+
+;;; --- no auxiliary files --------------------------------------------------
+(setq make-backup-files nil)            ; no file~, file.~N~
+(setq create-lockfiles nil)             ; no .#file lock symlinks
+
+;;; --- auto-save the visited file (no manual C-x C-s) ---------------------
+(auto-save-visited-mode 1)
+(setq auto-save-interval 20             ; save after ~20 chars of input
+      auto-save-timeout 2)              ; or 2s idle, whichever comes first
 
 ;;; --- auto-revert: this is what makes the daemon's writes appear ---------
 (global-auto-revert-mode 1)
 (setq auto-revert-verbose nil
-      auto-revert-interval 1)                  ; re-check every second
+      auto-revert-interval 2)           ; re-check every 2s
 
 ;;; --- org-mode ------------------------------------------------------------
 (setq org-directory (expand-file-name "~/notes"))
