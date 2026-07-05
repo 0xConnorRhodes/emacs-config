@@ -67,9 +67,6 @@
 ;;; --- files ---------------------------------------------------------------
 (recentf-mode 1)
 (save-place-mode 1)
-(setq make-backup-files nil           ; no file.~ / file.~N~ backups
-      auto-save-default nil           ; no #file# auto-saves
-      create-lockfiles nil)           ; no .#file lock symlinks
 
 ;;; --- prefer utf-8 --------------------------------------------------------
 (prefer-coding-system 'utf-8)
