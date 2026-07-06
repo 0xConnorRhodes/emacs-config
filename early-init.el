@@ -1,5 +1,9 @@
 ;;; early-init.el --- pre-init frame setup
 ;;;
+;;; This code gets interpreted before the emacs GUI loads.
+;;; Good for basic visual options so the GUI doesn't flicker from default
+;;; to your options after opening.
+;;;
 ;;; Frame chrome and fallback theme — runs before elpaca or any package
 ;;; loads, so the first frame appears correctly without a flash.
 
