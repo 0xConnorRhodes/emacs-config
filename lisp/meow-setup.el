@@ -105,15 +105,90 @@ With no active region, toggle the character under point and advance (vim-style).
    '("'" . repeat)
    '("<escape>" . ignore))
 
-  ;; --- Custom keybinds ---
+   ;; --- Custom keybinds ---
   (meow-normal-define-key
-   '("~" . my-toggle-case-region))
+   '("~" . my-toggle-case-region)
+   '(":" . execute-extended-command)
+   ;; From https://joshblais.com/blog/meow-in-emacs/ (non-conflicting)
+   '("*" . meow-visit)
+   '("%" . meow-block)
+   '("^" . back-to-indentation)
+   '("C" . (lambda () (interactive) (meow-kill) (meow-insert)))
+   '("M" . meow-mark-symbol)
+   '("N" . meow-next-expand)
+   '("@" . kmacro-end-or-call-macro)
+   '("S" . meow-pop-selection)
+   '("V" . meow-visit))
+
+  ;; Leader keys from https://joshblais.com/blog/meow-in-emacs/
+  ;; (built-in commands only; package-dependent binds omitted)
+  (meow-leader-define-key
+   '("." . find-file)
+   '("SPC" . project-find-file)
+   '("p R" . project-query-replace-regexp)
+   '("w v" . split-window-right)
+   '("w s" . split-window-below)
+   '("w k" . delete-window)
+   '("b k" . (lambda () (interactive) (kill-buffer (current-buffer))))
+   '("b l" . (lambda () (interactive) (switch-to-buffer nil)))
+   '("b b" . switch-to-buffer)
+   '("b n" . next-buffer)
+   '("b i" . ibuffer)
+   '("b m" . bookmark-set)
+   '("b P" . bookmark-save)
+   '("b D" . bookmark-delete)
+   '("RET" . bookmark-jump)
+   '("o b" . browse-url-of-file)
+   '("C" . org-capture)
+   '("e w" . eww))
+
+  ;; Motion keys from https://joshblais.com/blog/meow-in-emacs/
+  (meow-motion-define-key
+   '("W" . meow-next-word)
+   '("^" . back-to-indentation)
+   '("L" . (lambda () (interactive) (meow-line 1) (meow-reverse)))
+   '("l" . meow-line)
+   '("M" . meow-mark-symbol)
+   '("v" . meow-search)
+   '("V" . meow-visit)
+   '("%" . meow-block)
+   '(";" . meow-reverse)
+   '("[" . meow-beginning-of-thing)
+   '("]" . meow-end-of-thing)
+   '("g" . meow-cancel-selection))
   (define-key key-translation-map (kbd "s-k") (kbd "<escape>")))
 
 (use-package meow
   :demand t
   :config
   (meow-setup)
-  (meow-global-mode 1))
+  (meow-global-mode 1)
+  ;; Text-object types for quote/angle selection (from joshblais.com/blog/meow-in-emacs/)
+  (meow-thing-register 'angle
+                       '(regexp "<" ">")
+                       '(regexp "<" ">"))
+  (meow-thing-register 'double-quote
+                       '(regexp "\"" "\"")
+                       '(regexp "\"" "\""))
+  (meow-thing-register 'single-quote
+                       '(regexp "'" "'")
+                       '(regexp "'" "'"))
+  (meow-thing-register 'backtick
+                       '(regexp "`" "`")
+                       '(regexp "`" "`"))
+  (setq meow-char-thing-table
+        '((?\( . round)
+          (?\[ . square)
+          (?\{ . curly)
+          (?\< . angle)
+          (?\" . double-quote)
+          (?\' . single-quote)
+          (?\` . backtick)
+          (?e . symbol)
+          (?w . window)
+          (?b . buffer)
+          (?p . paragraph)
+          (?l . line)
+          (?d . defun))))
 
 (provide 'meow-setup)
