@@ -4,4 +4,4 @@
 ;; Remove the title bar and force square corners
 (add-to-list 'default-frame-alist '(undecorated . t))
 
-(load-theme 'modus-vivendi-tinted t)
+(load-theme 'modus-vivendi t)
