@@ -1,6 +1,9 @@
 # elpaca package manager: git clones, builds, caches
 /elpaca/
 
+# package.el archive index cache (downloaded from GNU/nongnu ELPA)
+/elpa/
+
 # native compilation cache
 /eln-cache/
 
