@@ -1,5 +1,12 @@
-;; Disable the menu bar
+;;; early-init.el --- pre-init frame setup
+;;;
+;;; Frame chrome and fallback theme — runs before elpaca or any package
+;;; loads, so the first frame appears correctly without a flash.
+
+;; Frame chrome — disable before GUI appears
 (menu-bar-mode -1)
+(tool-bar-mode -1)
+(scroll-bar-mode -1)
 
 ;; Remove the title bar and force square corners
 (add-to-list 'default-frame-alist '(undecorated . t))

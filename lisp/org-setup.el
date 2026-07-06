@@ -25,34 +25,42 @@
 ;;;
 ;;; Uses the built-in org-mode as shipped by emacs-plus — no external packages.
 
-;;; --- no auxiliary files --------------------------------------------------
-(setq make-backup-files nil)            ; no file~, file.~N~
-(setq create-lockfiles nil)             ; no .#file lock symlinks
-
-;;; --- auto-save the visited file (no manual C-x C-s) ---------------------
-(auto-save-visited-mode 1)
-(setq auto-save-interval 20             ; save after ~20 chars of input
-      auto-save-timeout 2)              ; or 2s idle, whichever comes first
+;;; --- no auxiliary files + auto-save the visited file ---------------------
+;; All three settings live in `files.el'; grouped here because they only
+;; make sense together (see daemon-coexistence notes above).
+(use-package files
+  :ensure nil
+  :custom
+  (make-backup-files nil)             ; no file~, file.~N~
+  (create-lockfiles nil)              ; no .#file lock symlinks
+  (auto-save-interval 20)             ; save after ~20 chars of input
+  (auto-save-timeout 2)               ; or 2s idle, whichever comes first
+  :hook (after-init . auto-save-visited-mode))
 
 ;;; --- auto-revert: this is what makes the daemon's writes appear ---------
-(global-auto-revert-mode 1)
-(setq auto-revert-verbose nil
-      auto-revert-interval 2)           ; re-check every 2s
+(use-package autorevert
+  :ensure nil
+  :custom
+  (auto-revert-verbose nil)
+  (auto-revert-interval 2)            ; re-check every 2s
+  :hook (after-init . global-auto-revert-mode))
 
 ;;; --- org-mode ------------------------------------------------------------
-(setq org-directory (expand-file-name "~/notes"))
-(setq org-agenda-files (list org-directory))
-(setq org-default-notes-file (expand-file-name "inbox.org" org-directory))
-
-(setq org-startup-indented nil                
-      org-startup-folded 'showeverything
-      org-pretty-entities t
-      org-hide-leading-stars nil
-      org-adapt-indentation nil
-      org-blank-before-new-entry '((heading . nil) (plain-list-item . nil))
-      org-catch-invisible-edits 'show-and-error)
-
-(add-hook 'org-mode-hook #'visual-line-mode)
-(add-hook 'org-mode-hook (lambda () (setq line-spacing 0.15)))
+(use-package org
+  :ensure nil
+  :custom
+  (org-directory (expand-file-name "~/notes"))
+  (org-agenda-files (list org-directory))
+  (org-default-notes-file (expand-file-name "inbox.org" org-directory))
+  (org-startup-indented nil)
+  (org-startup-folded 'showeverything)
+  (org-pretty-entities t)
+  (org-hide-leading-stars nil)
+  (org-adapt-indentation nil)
+  (org-blank-before-new-entry '((heading . nil) (plain-list-item . nil)))
+  (org-catch-invisible-edits 'show-and-error)
+  :hook
+  (org-mode . visual-line-mode)
+  (org-mode . (lambda () (setq line-spacing 0.15))))
 
 (provide 'org-setup)
