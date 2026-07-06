@@ -58,3 +58,4 @@
 (require 'windows-setup)
 (require 'org-setup)
 (require 'keybinds)
+(require 'terminal)
