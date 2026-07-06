@@ -52,17 +52,26 @@
       use-package-always-ensure t
       use-package-expand-minimally t)
 
-;;; --- UI ------------------------------------------------------------------
-(setq inhibit-startup-screen t)
-(when (fboundp 'tool-bar-mode) (tool-bar-mode -1))
-(when (fboundp 'scroll-bar-mode) (scroll-bar-mode -1))
-
-(setq-default indent-tabs-mode nil)            ; spaces, not tabs
-(column-number-mode 1)
-(global-display-line-numbers-mode 1)
-(global-hl-line-mode 1)
-(show-paren-mode 1)
-(electric-pair-mode 1)
+;;; --- core editor / UI defaults ------------------------------------------
+;; `emacs' is a built-in feature: always already loaded, so :custom and
+;; :config apply immediately. Mode activations are deferred to after-init
+;; so they don't run during early startup.
+(use-package emacs
+  :ensure nil
+  :custom
+  (inhibit-startup-screen t)
+  (indent-tabs-mode nil)             ; spaces, not tabs (sets the default value)
+  :config
+  (prefer-coding-system 'utf-8)
+  (set-language-environment "UTF-8")
+  :hook
+  (after-init .
+   (lambda ()
+     (column-number-mode 1)
+     (global-display-line-numbers-mode 1)
+     (global-hl-line-mode 1)
+     (show-paren-mode 1)
+     (electric-pair-mode 1))))
 
 ;;; --- theme ---------------------------------------------------------------
 ;; tokyonight-themes (xuchengpeng) — overrides the modus-vivendi fallback
@@ -76,16 +85,19 @@
   (load-theme 'tokyonight-moon t))
 
 ;;; --- files ---------------------------------------------------------------
-(recentf-mode 1)
-(save-place-mode 1)
+(use-package recentf
+  :ensure nil
+  :hook (after-init . recentf-mode)
+  :custom (recentf-max-saved-items 60))
 
-;;; --- prefer utf-8 --------------------------------------------------------
-(prefer-coding-system 'utf-8)
-(set-language-environment "UTF-8")
+(use-package saveplace
+  :ensure nil
+  :hook (after-init . save-place-mode))
+
+;;; --- frame font ----------------------------------------------------------
+(add-to-list 'default-frame-alist '(font . "GeistMono Nerd Font 20"))
 
 ;;; --- modules -------------------------------------------------------------
 (add-to-list 'load-path (expand-file-name "lisp/" user-emacs-directory))
 (require 'org-setup)
 (require 'meow-setup)
-
-(add-to-list 'default-frame-alist '(font . "GeistMono Nerd Font 20"))
