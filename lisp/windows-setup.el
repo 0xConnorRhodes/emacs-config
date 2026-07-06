@@ -1,5 +1,13 @@
 ;;; windows-setup.el --- window mgmt: directional splits & movement -*- lexical-binding: t; -*-
 
+;; Tell the byte/native compiler about meow's state keymaps without requiring
+;; meow at compile time (installed by elpaca; not on `load-path' during batch
+;; compilation). The bindings themselves are installed at runtime inside
+;; `with-eval-after-load 'meow-keymap' below.
+(defvar meow-normal-state-keymap)
+(defvar meow-insert-state-keymap)
+(defvar meow-motion-state-keymap)
+
 ;;; --- directional window movement (windmove) -------------------------------
 ;; Built-in `windmove' gives us windmove-{left,right,up,down}.
 (use-package windmove
@@ -36,7 +44,7 @@
 
 ;;; --- focus follows creation -----------------------------------------------
 ;; The built-in `split-window-right' / `split-window-below' commands
-;; (bound under SPC w v and SPC w s in meow-setup.el) leave the cursor
+;; (bound under SPC w v and SPC w s in keybinds.el) leave the cursor
 ;; in the original window. Wrap them so the cursor always lands in the
 ;; freshly created window, regardless of which command produced it.
 
