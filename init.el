@@ -54,5 +54,6 @@
 
 ;;; --- feature modules -----------------------------------------------------
 (require 'files-setup)
+(require 'windows-setup)
 (require 'org-setup)
 (require 'meow-setup)
