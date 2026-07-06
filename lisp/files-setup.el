@@ -1,0 +1,59 @@
+;;; files-setup.el --- file handling: autosave, backups, kill-save -*- lexical-binding: t; -*-
+;;;
+;;; Coexists with the notes-syncd daemon the same way the old org-setup.el
+;;; file block did:
+;;;
+;;;   1. No auxiliary files. Backups (file~), auto-save files (#file#), and
+;;;      lockfiles (.#file) are all disabled — the daemon watches only the
+;;;      real file, and detects active editing by mtime (a file written
+;;;      within the last ~3s is assumed to be mid-edit).
+;;;   2. Auto-save to the real file. `auto-save-visited-mode' writes every
+;;;      file-visiting buffer to its visited file on a short idle timer, so
+;;;      disk mirrors the screen with no manual C-x C-s. This applies to
+;;;      ALL file types, not just org.
+;;;   3. global-auto-revert-mode reloads buffers when the daemon writes a
+;;;      remote change to disk (only for clean buffers).
+;;;
+;;; NOTE: do NOT set `auto-save-default' to nil — that disables the entire
+;;; auto-save mechanism that `auto-save-visited-mode' depends on (verified:
+;;; with it nil, autosave never fires). The #file# files are eliminated by
+;;; `auto-save-visited-mode' itself, which sets buffer-auto-save-file-name
+;;; to nil so no separate #file# is ever created.
+
+;;; --- no auxiliary files + auto-save the visited file ---------------------
+;; All three settings live in `files.el'; grouped here because they only
+;; make sense together (see daemon-coexistence notes above).
+(use-package files
+  :ensure nil
+  :custom
+  (make-backup-files nil)             ; no file~, file.~N~
+  (create-lockfiles nil)              ; no .#file lock symlinks
+  (auto-save-interval 20)             ; save after ~20 chars of input
+  (auto-save-timeout 1)               ; or 1s idle, whichever comes first
+  :hook (after-init . auto-save-visited-mode))
+
+;;; --- silence the "Auto-saving..." echo messages ---------------------------
+;; auto-save is automatic and frequent (every ~1s idle), so the minibuffer
+;; flashes of "Auto-saving..." / "Auto-saving...done" are just noise.
+(defun cr/silent-auto-save (orig-fn &rest args)
+  "Call ORIG-FN with messages suppressed."
+  (let ((inhibit-message t))
+    (apply orig-fn args)))
+
+(advice-add 'do-auto-save :around #'cr/silent-auto-save)
+
+;;; --- save on kill: no waiting for the idle timer -------------------------
+;; auto-save-visited-mode only fires after ~1s idle, so killing a buffer
+;; immediately after editing would otherwise prompt "buffer modified; kill
+;; anyway?". This runs on kill-buffer-query-functions (before that prompt),
+;; saves the buffer synchronously, and lets the kill proceed with the file
+;; already written. Returning t always permits the kill.
+(defun cr/save-visiting-buffer-before-kill ()
+  "Save the current buffer if it's a modified file-visiting buffer."
+  (when (and (buffer-file-name) (buffer-modified-p))
+    (save-buffer))
+  t)
+
+(add-hook 'kill-buffer-query-functions #'cr/save-visiting-buffer-before-kill)
+
+(provide 'files-setup)
