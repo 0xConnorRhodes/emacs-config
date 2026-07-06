@@ -16,3 +16,7 @@
 
 # transient (saved popup state)
 /transient/
+
+# state
+places
+recentf
