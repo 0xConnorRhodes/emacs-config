@@ -76,3 +76,5 @@
 (add-to-list 'load-path (expand-file-name "lisp/" user-emacs-directory))
 (require 'org-setup)
 (require 'meow-setup)
+
+(add-to-list 'default-frame-alist '(font . "GeistMono Nerd Font 20"))
