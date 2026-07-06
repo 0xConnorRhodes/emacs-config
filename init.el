@@ -1,7 +1,7 @@
 ;;; init.el --- entry point
 ;;;
 ;;; Loads the elpaca bootstrap + use-package setup, sets core editor UI/file
-;;; defaults, then loads feature modules from lisp/ (org-setup, meow-setup).
+;;; defaults, then loads feature modules from lisp/ (org-setup, keybinds).
 
 ;;; --- modules -------------------------------------------------------------
 (add-to-list 'load-path (expand-file-name "lisp/" user-emacs-directory))
@@ -11,7 +11,7 @@
 ;; `emacs' is a built-in feature: always already loaded, so :custom and
 ;; :config apply immediately. Mode activations are deferred to after-init
 ;; so they don't run during early startup.
-(use-package emacs
+  (use-package emacs
   :ensure nil
   :custom
   (inhibit-startup-screen t)
@@ -19,6 +19,7 @@
   :config
   (prefer-coding-system 'utf-8)
   (set-language-environment "UTF-8")
+  (fido-vertical-mode 1)             ; built-in vertical minibuffer completion
   :hook
   (after-init .
    (lambda ()
@@ -56,4 +57,4 @@
 (require 'files-setup)
 (require 'windows-setup)
 (require 'org-setup)
-(require 'meow-setup)
+(require 'keybinds)
