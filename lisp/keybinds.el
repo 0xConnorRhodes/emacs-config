@@ -12,6 +12,7 @@
 (defvar meow-cheatsheet-layout)
 (defvar meow-cheatsheet-layout-qwerty)
 (defvar meow-char-thing-table)
+(defvar meow-use-clipboard)
 
 (defun cr/find-note ()
   "Pick a file in ~/notes and visit it as a buffer."
@@ -183,6 +184,12 @@ With no active region, toggle the character under point and advance (vim-style).
 (use-package meow
   :demand t
   :config
+  ;; meow-save (y) / meow-kill (s) by default only touch the kill-ring:
+  ;; meow-save binds `select-enable-clipboard' to `meow-use-clipboard'
+  ;; around `kill-ring-save', and this var defaults to nil.  Set it t so
+  ;; yanks/copies also land on the system clipboard (kill-ring stays in
+  ;; sync with the pasteboard).
+  (setq meow-use-clipboard t)
   (meow-setup)
   (meow-global-mode 1)
   ;; Text-object types for quote/angle selection (from joshblais.com/blog/meow-in-emacs/)
