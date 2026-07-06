@@ -64,6 +64,15 @@
 (show-paren-mode 1)
 (electric-pair-mode 1)
 
+;;; --- theme ---------------------------------------------------------------
+;; tokyonight-themes (xuchengpeng) — overrides the modus-vivendi fallback
+;; loaded in early-init.el once elpaca has installed the package.
+(use-package tokyonight-themes
+  :ensure t
+  :demand t
+  :config
+  (load-theme 'tokyonight-moon t))
+
 ;;; --- files ---------------------------------------------------------------
 (recentf-mode 1)
 (save-place-mode 1)
