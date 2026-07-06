@@ -1,4 +1,26 @@
-;;; meow-setup.el --- Meow modal editing config -*- lexical-binding: t; -*-
+;;; keybinds.el --- Keybindings (mostly Meow) -*- lexical-binding: t; -*-
+
+;; Tell the byte/native compiler about meow's functions and variables without
+;; requiring meow at compile time (it is installed by elpaca into a directory
+;; that is not on `load-path' during batch compilation). The actual runtime
+;; load is driven by the (use-package meow :demand t) form below.
+(declare-function meow-motion-define-key  "meow-helpers")
+(declare-function meow-leader-define-key  "meow-helpers")
+(declare-function meow-normal-define-key  "meow-helpers")
+(declare-function meow-global-mode        "meow-core")
+(declare-function meow-thing-register     "meow-thing")
+(defvar meow-cheatsheet-layout)
+(defvar meow-cheatsheet-layout-qwerty)
+(defvar meow-char-thing-table)
+
+(defun cr/find-note ()
+  "Pick a file in ~/notes and visit it as a buffer."
+  (interactive)
+  (let ((default-directory (expand-file-name "~/notes/")))
+    (call-interactively #'find-file)))
+
+;; Cmd+, opens the notes picker from anywhere, in any mode.
+(global-set-key (kbd "s-,") #'cr/find-note)
 
 (defun my-toggle-case-region (beg end)
   "Invert the case of the characters in the active region.
@@ -139,8 +161,8 @@ With no active region, toggle the character under point and advance (vim-style).
    '("b D" . bookmark-delete)
    '("RET" . bookmark-jump)
    '("o b" . browse-url-of-file)
-   '("C" . org-capture)
-   '("e w" . eww))
+    '("C" . org-capture)
+    '("e w" . eww))
 
   ;; Motion keys from https://joshblais.com/blog/meow-in-emacs/
   (meow-motion-define-key
@@ -191,4 +213,4 @@ With no active region, toggle the character under point and advance (vim-style).
           (?l . line)
           (?d . defun))))
 
-(provide 'meow-setup)
+(provide 'keybinds)
