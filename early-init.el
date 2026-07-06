@@ -12,6 +12,11 @@
 (tool-bar-mode -1)
 (scroll-bar-mode -1)
 
+;; Always load the newest source: a stale .elc would otherwise shadow edits
+;; to the hand-written lisp/*.el modules (e.g. an auto-save fix that never
+;; takes effect until the .elc happens to be regenerated).
+(setq load-prefer-newer t)
+
 ;; Remove the title bar and force square corners
 (add-to-list 'default-frame-alist '(undecorated . t))
 
