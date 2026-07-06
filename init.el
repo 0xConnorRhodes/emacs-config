@@ -66,9 +66,11 @@
 
 ;;; --- theme ---------------------------------------------------------------
 ;; tokyonight-themes (xuchengpeng) — overrides the modus-vivendi fallback
-;; loaded in early-init.el once elpaca has installed the package.
+;; loaded in early-init.el. Not on MELPA, so install from GitHub directly.
+;; :wait t blocks until the package is built so the theme loads on the
+;; same run rather than after restart.
 (use-package tokyonight-themes
-  :ensure t
+  :ensure (:fetcher github :repo "xuchengpeng/tokyonight-themes" :wait t)
   :demand t
   :config
   (load-theme 'tokyonight-moon t))
