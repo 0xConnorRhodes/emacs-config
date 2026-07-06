@@ -44,7 +44,28 @@
   (auto-save-interval 0)              ; don't fire C-level do-auto-save
   (auto-save-timeout 0)               ;   (it only makes noise + #file# files)
   (auto-save-visited-interval 1)      ; save visited files after ~1s idle
+  (save-silently t)                   ; no "Saving file ..." echo on each save
+                                     ;   (error messages still print)
   :hook (after-init . auto-save-visited-mode))
+
+;;; --- silence the "Wrote <file>" flash -------------------------------------
+;; `save-silently' suppresses "Saving file ..." at the source, but the
+;; "Wrote <file>" message is emitted from C by `write-region' (a C primitive),
+;; then cleared by Lisp after the fact — leaving a brief echo-area flash on
+;; every save. Binding `inhibit-message' around `basic-save-buffer' (the
+;; terminal call of every save path: auto-save-visited timer -> save-some-
+;; buffers -> save-buffer -> basic-save-buffer, and the kill-buffer hook ->
+;; save-buffer -> basic-save-buffer) prevents the C `write-region' from
+;; displaying it at all. No flash. Errors still surface: they are signaled
+;; up the stack past this `let', so the command loop shows them with
+;; inhibit-message nil. (Verified by the same mechanism proven for the C
+;; `do-auto-save' message: inhibit-message suppresses C `message()' calls.)
+(defun cr/silent-save-buffer (orig-fn &rest args)
+  "Call ORIG-FN with echo-area messages suppressed."
+  (let ((inhibit-message t))
+    (apply orig-fn args)))
+
+(advice-add 'basic-save-buffer :around #'cr/silent-save-buffer)
 
 ;;; --- save on kill: no waiting for the idle timer -------------------------
 ;; auto-save-visited-mode only fires after ~1s idle, so killing a buffer
