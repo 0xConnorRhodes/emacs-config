@@ -1,5 +1,25 @@
 ;;; meow-setup.el --- Meow modal editing config -*- lexical-binding: t; -*-
 
+(defun my-toggle-case-region (beg end)
+  "Invert the case of the characters in the active region.
+With no active region, toggle the character under point and advance (vim-style)."
+  (interactive
+   (if (use-region-p)
+       (list (region-beginning) (region-end))
+     (list (point) (min (1+ (point)) (point-max)))))
+  (let* ((single (= beg (1- end)))
+         (str (buffer-substring beg end)))
+    (delete-region beg end)
+    (insert
+     (mapconcat (lambda (c)
+                  (let ((char-string (char-to-string c)))
+                    (if (string= char-string (upcase char-string))
+                        (downcase char-string)
+                      (upcase char-string))))
+                str ""))
+    (when single
+      (forward-char -1))))
+
 (defun meow-setup ()
   (setq meow-cheatsheet-layout meow-cheatsheet-layout-qwerty)
   (meow-motion-define-key
@@ -81,6 +101,7 @@
    '("Y" . meow-sync-grab)
    '("z" . meow-pop-selection)
    '("'" . repeat)
+   '("~" . my-toggle-case-region)
    '("<escape>" . ignore)))
 
 (use-package meow
