@@ -23,24 +23,28 @@
 ;;; --- no auxiliary files + auto-save the visited file ---------------------
 ;; All three settings live in `files.el'; grouped here because they only
 ;; make sense together (see daemon-coexistence notes above).
+;;
+;; `auto-save-interval' / `auto-save-timeout' are BOTH 0 on purpose. Those
+;; two drive the C-level `do-auto-save' (the #file# recovery-file mechanism),
+;; which here does no useful work — `auto-save-visited-mode' already writes the
+;; real file on a Lisp idle timer — but which still emits the "Auto-saving...
+;; done" echo message on every fire. That message can't be silenced with
+;; `inhibit-message' advice: the idle/keystroke timer in keyboard.c calls the
+;; C primitive `Fdo_auto_save' directly, never through the Lisp `do-auto-save'
+;; symbol, so symbol-level advice simply never runs. Zeroing both triggers
+;; (0, not nil — the C vars are typed integer and reject nil) stops it firing
+;; at all. Real saving is handled entirely by `auto-save-visited-mode' (its own
+;; idle timer calling `save-some-buffers', cadence set by
+;; `auto-save-visited-interval') plus the kill-buffer hook below.
 (use-package files
   :ensure nil
   :custom
   (make-backup-files nil)             ; no file~, file.~N~
   (create-lockfiles nil)              ; no .#file lock symlinks
-  (auto-save-interval 20)             ; save after ~20 chars of input
-  (auto-save-timeout 1)               ; or 1s idle, whichever comes first
+  (auto-save-interval 0)              ; don't fire C-level do-auto-save
+  (auto-save-timeout 0)               ;   (it only makes noise + #file# files)
+  (auto-save-visited-interval 1)      ; save visited files after ~1s idle
   :hook (after-init . auto-save-visited-mode))
-
-;;; --- silence the "Auto-saving..." echo messages ---------------------------
-;; auto-save is automatic and frequent (every ~1s idle), so the minibuffer
-;; flashes of "Auto-saving..." / "Auto-saving...done" are just noise.
-(defun cr/silent-auto-save (orig-fn &rest args)
-  "Call ORIG-FN with messages suppressed."
-  (let ((inhibit-message t))
-    (apply orig-fn args)))
-
-(advice-add 'do-auto-save :around #'cr/silent-auto-save)
 
 ;;; --- save on kill: no waiting for the idle timer -------------------------
 ;; auto-save-visited-mode only fires after ~1s idle, so killing a buffer
