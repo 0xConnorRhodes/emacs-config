@@ -20,6 +20,12 @@
 ;; Remove the title bar and force square corners
 (add-to-list 'default-frame-alist '(undecorated . t))
 
+;; Restore saved window geometry before the initial frame is created, so the
+;; first frame appears at the remembered size/position with no flicker.
+(add-to-list 'load-path (expand-file-name "lisp/" user-emacs-directory))
+(require 'frame-setup)
+(cr/restore-frame-state)
+
 ;; Built-in fallback theme — switched to tokyonight-moon in init.el
 ;; once elpaca has installed tokyonight-themes.
 (load-theme 'modus-vivendi t)
