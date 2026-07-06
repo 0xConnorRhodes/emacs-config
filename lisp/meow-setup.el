@@ -22,6 +22,8 @@ With no active region, toggle the character under point and advance (vim-style).
 
 (defun meow-setup ()
   (setq meow-cheatsheet-layout meow-cheatsheet-layout-qwerty)
+
+  ;; --- Default meow qwerty bindings ---
   (meow-motion-define-key
    '("j" . meow-next)
    '("k" . meow-prev)
@@ -101,8 +103,12 @@ With no active region, toggle the character under point and advance (vim-style).
    '("Y" . meow-sync-grab)
    '("z" . meow-pop-selection)
    '("'" . repeat)
-   '("~" . my-toggle-case-region)
-   '("<escape>" . ignore)))
+   '("<escape>" . ignore))
+
+  ;; --- Custom keybinds ---
+  (meow-normal-define-key
+   '("~" . my-toggle-case-region))
+  (define-key key-translation-map (kbd "s-k") (kbd "<escape>")))
 
 (use-package meow
   :demand t
