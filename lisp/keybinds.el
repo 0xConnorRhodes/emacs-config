@@ -45,7 +45,7 @@
 (global-set-key (kbd "s-u") #'previous-buffer)
 (global-set-key (kbd "s-i") #'next-buffer)
 
-(defun my-toggle-case-region (beg end)
+(defun me/toggle-case-region (beg end)
   "Invert the case of the characters in the active region.
 With no active region, toggle the character under point and advance (vim-style)."
   (interactive
@@ -65,9 +65,12 @@ With no active region, toggle the character under point and advance (vim-style).
     (when single
       (forward-char -1))))
 
-;;; --- Ergonomic helper commands (from meow issue #506) -------------------
-;;; These give the layout its value-add over vanilla meow: word/symbol
-;;; expansion on a single key, vim-style line yank, smart reverse, etc.
+;;; --- Custom additions to meow (personal helper commands) ---------------
+;;; Everything below (through `meow-eldoc') is custom code I've layered on
+;;; top of meow — not part of the upstream package. They adapt ideas from
+;;; https://github.com/meow-edit/meow/issues/506 and give the layout its
+;;; value-add over vanilla meow: word/symbol expansion on a single key,
+;;; vim-style line yank, smart reverse, smart yank/pop, kmacro toggle, etc.
 (require 'subr-x)                       ; string-trim-right
 
 (defun meow-word ()
@@ -171,6 +174,8 @@ Ends the current recording if one is in progress; otherwise starts one."
   (if (get-buffer-window eldoc--doc-buffer)
       (delete-window (get-buffer-window eldoc--doc-buffer))
     (eldoc-doc-buffer t)))
+
+;;; --- Meow keymap configuration (cheatsheet layout + binds) -------------
 
 (defun meow-setup ()
   (setq meow-cheatsheet-layout meow-cheatsheet-layout-qwerty)
@@ -309,7 +314,7 @@ Ends the current recording if one is in progress; otherwise starts one."
 
   ;; --- Non-conflicting conveniences (kept from previous config) ---
   (meow-normal-define-key
-   '("~" . my-toggle-case-region)
+   '("~" . me/toggle-case-region)
    '(":" . execute-extended-command)
    '("^" . back-to-indentation))
 
