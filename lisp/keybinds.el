@@ -41,9 +41,9 @@
 ;; Cmd+, opens the notes picker from anywhere, in any mode.
 (global-set-key (kbd "s-,") #'me/find-note)
 
-;; Cmd+u / Cmd+i cycle to previous / next buffer.
+;; Cmd+u / Cmd+o cycle to previous / next buffer.
 (global-set-key (kbd "s-u") #'previous-buffer)
-(global-set-key (kbd "s-i") #'next-buffer)
+(global-set-key (kbd "s-o") #'next-buffer)
 
 (defun me/toggle-case-region (beg end)
   "Invert the case of the characters in the active region.
@@ -240,8 +240,8 @@ Ends the current recording if one is in progress; otherwise starts one."
 
     ;; selection / grab
     '("a" . meow-word)
-    '("s" . meow-line)
-    '("S" . meow-goto-line)
+     '("f" . meow-line)
+     '("F" . meow-goto-line)
     '("w" . meow-block)
     '("q" . meow-join)
     '("g" . meow-grab)
@@ -260,10 +260,10 @@ Ends the current recording if one is in progress; otherwise starts one."
     '(">" . meow-bounds-of-thing)
 
     ;; editing
-    '("d" . meow-kill)
-    '("D" . meow-kill-line)
-    '("f" . meow-change)
-    '("F" . meow-change-line)
+     '("r" . meow-kill)
+     '("R" . meow-kill-line)
+     '("s" . meow-change)
+     '("S" . meow-change-line)
     '("t" . meow-delete)
     '("T" . meow-eldoc)
     '("c" . meow-save)
@@ -274,8 +274,8 @@ Ends the current recording if one is in progress; otherwise starts one."
    ;; insert / append / open
    '("e" . meow-insert)
    '("E" . meow-open-above)
-   '("r" . meow-append)
-   '("R" . meow-open-below)
+    '("d" . meow-append)
+    '("D" . meow-open-below)
 
     ;; undo
     '("h" . undo-only)
@@ -367,8 +367,8 @@ Ends the current recording if one is in progress; otherwise starts one."
   (setq meow-use-clipboard t)
   ;; When an editing command (kill/change/pop-selection/...) is invoked
   ;; with no active selection, fall back to the char/word/grab-level
-  ;; variant instead of erroring.  This is what makes `d' delete a
-  ;; single character and `f' change a single character when nothing is
+  ;; variant instead of erroring.  This is what makes `r' delete a
+  ;; single character and `s' change a single character when nothing is
   ;; selected — central to the issue #506 layout.
   (setq meow-selection-command-fallback
         '((meow-change          . meow-change-char)
