@@ -20,10 +20,12 @@
 ;; `load-path' during batch compilation, so tell the byte compiler about
 ;; the symbols this file references.
 (declare-function ghostel               "ghostel")
+(declare-function ghostel-clear         "ghostel")
 (declare-function ghostel-semi-char-mode "ghostel")
 (declare-function ghostel-emacs-mode     "ghostel")
 (declare-function meow-leader-define-key "meow-helpers")
 (defvar ghostel-mode-hook)
+(defvar ghostel-mode-map)
 (defvar meow-insert-enter-hook)
 (defvar meow-insert-exit-hook)
 (defvar meow-mode-state-list)
@@ -66,7 +68,10 @@ Modeled on the meow--setup-eat-eshell shim in meow-shims.el."
   ;; browsing scrollback in meow normal / emacs mode (read-only).  Starting
   ;; a meow selection auto-freezes the buffer via
   ;; `ghostel-mark-activation-input-mode', so copying is stable.
-  (add-hook 'ghostel-mode-hook #'cr/ghostel-meow-sync))
+  (add-hook 'ghostel-mode-hook #'cr/ghostel-meow-sync)
+  ;; C-; clears the visible screen (preserves scrollback).  Bound on the
+  ;; base map so it is inherited by every input mode that parents it.
+  (define-key ghostel-mode-map (kbd "C-;") #'ghostel-clear))
 
 ;;; --- make ghostel the default terminal ------------------------------------
 ;; `ansi-term' / `term' both prompt for a program by default; Ghostel picks
