@@ -60,12 +60,12 @@
 ;; up the stack past this `let', so the command loop shows them with
 ;; inhibit-message nil. (Verified by the same mechanism proven for the C
 ;; `do-auto-save' message: inhibit-message suppresses C `message()' calls.)
-(defun cr/silent-save-buffer (orig-fn &rest args)
+(defun me/silent-save-buffer (orig-fn &rest args)
   "Call ORIG-FN with echo-area messages suppressed."
   (let ((inhibit-message t))
     (apply orig-fn args)))
 
-(advice-add 'basic-save-buffer :around #'cr/silent-save-buffer)
+(advice-add 'basic-save-buffer :around #'me/silent-save-buffer)
 
 ;;; --- save on kill: no waiting for the idle timer -------------------------
 ;; auto-save-visited-mode only fires after ~1s idle, so killing a buffer
@@ -73,12 +73,12 @@
 ;; anyway?". This runs on kill-buffer-query-functions (before that prompt),
 ;; saves the buffer synchronously, and lets the kill proceed with the file
 ;; already written. Returning t always permits the kill.
-(defun cr/save-visiting-buffer-before-kill ()
+(defun me/save-visiting-buffer-before-kill ()
   "Save the current buffer if it's a modified file-visiting buffer."
   (when (and (buffer-file-name) (buffer-modified-p))
     (save-buffer))
   t)
 
-(add-hook 'kill-buffer-query-functions #'cr/save-visiting-buffer-before-kill)
+(add-hook 'kill-buffer-query-functions #'me/save-visiting-buffer-before-kill)
 
 (provide 'files-setup)

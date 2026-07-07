@@ -22,22 +22,22 @@
 ;; Each command here splits in that direction AND selects the new
 ;; window — the cursor follows the split.
 
-(defun cr/split-left ()
+(defun me/split-left ()
   "Split selected window to the left and switch to it."
   (interactive)
   (select-window (split-window nil nil 'left)))
 
-(defun cr/split-right ()
+(defun me/split-right ()
   "Split selected window to the right and switch to it."
   (interactive)
   (select-window (split-window nil nil 'right)))
 
-(defun cr/split-above ()
+(defun me/split-above ()
   "Split selected window above and switch to it."
   (interactive)
   (select-window (split-window nil nil 'above)))
 
-(defun cr/split-below ()
+(defun me/split-below ()
   "Split selected window below and switch to it."
   (interactive)
   (select-window (split-window nil nil 'below)))
@@ -48,14 +48,14 @@
 ;; in the original window. Wrap them so the cursor always lands in the
 ;; freshly created window, regardless of which command produced it.
 
-(defun cr/select-returned-window (orig-fn &rest args)
+(defun me/select-returned-window (orig-fn &rest args)
   "Call ORIG-FN; if it returns a window, select it."
   (when-let ((win (apply orig-fn args)))
     (select-window win)
     win))
 
-(advice-add 'split-window-right :around #'cr/select-returned-window)
-(advice-add 'split-window-below :around #'cr/select-returned-window)
+(advice-add 'split-window-right :around #'me/select-returned-window)
+(advice-add 'split-window-below :around #'me/select-returned-window)
 
 ;;; --- close window / buffer (Cmd+W) ----------------------------------------
 ;; Closes the active split if multiple windows are open. Otherwise
@@ -63,7 +63,7 @@
 ;; its place). Does nothing when there is a single window and a single
 ;; buffer, so Cmd+W can never accidentally close the editor down to
 ;; nothing.
-(defun cr/close-window-or-buffer ()
+(defun me/close-window-or-buffer ()
   "Close current window if there are several; else kill current buffer.
 No-op when there is only one window and one buffer left."
   (interactive)
@@ -86,14 +86,14 @@ No-op when there is only one window and one buffer left."
   (dolist (map (list meow-normal-state-keymap
                      meow-insert-state-keymap
                      meow-motion-state-keymap))
-    (define-key map (kbd "s-M-h") #'cr/split-left)
-    (define-key map (kbd "s-M-l") #'cr/split-right)
-    (define-key map (kbd "s-M-k") #'cr/split-above)
-    (define-key map (kbd "s-M-j") #'cr/split-below)
+    (define-key map (kbd "s-M-h") #'me/split-left)
+    (define-key map (kbd "s-M-l") #'me/split-right)
+    (define-key map (kbd "s-M-k") #'me/split-above)
+    (define-key map (kbd "s-M-j") #'me/split-below)
     (define-key map (kbd "C-h")   #'windmove-left)
     (define-key map (kbd "C-j")   #'windmove-down)
     (define-key map (kbd "C-k")   #'windmove-up)
     (define-key map (kbd "C-l")   #'windmove-right)
-    (define-key map (kbd "s-w")   #'cr/close-window-or-buffer)))
+    (define-key map (kbd "s-w")   #'me/close-window-or-buffer)))
 
 (provide 'windows-setup)

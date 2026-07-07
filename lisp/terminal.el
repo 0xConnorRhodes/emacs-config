@@ -35,7 +35,7 @@
 ;; void-function. Wait for the top-level `meow' feature instead, which is
 ;; provided only after every sub-module (incl. meow-helpers) has loaded.
 
-(defun cr/terminal ()
+(defun me/terminal ()
   "Open a fresh Ghostel terminal buffer in the selected window.
 Always creates a new shell (never reuses an existing ghostel buffer),
 so each call — including from a freshly split window — gives an
@@ -44,7 +44,7 @@ independent terminal.  Passes the non-numeric prefix arg through to
   (interactive)
   (ghostel '(4)))
 
-(defun cr/ghostel-meow-sync ()
+(defun me/ghostel-meow-sync ()
   "Bind ghostel input modes to meow states in a ghostel buffer.
 meow-insert-enter → `ghostel-semi-char-mode' (type to the shell);
 meow-insert-exit  → `ghostel-emacs-mode' (read-only: browse/copy
@@ -68,7 +68,7 @@ Modeled on the meow--setup-eat-eshell shim in meow-shims.el."
   ;; browsing scrollback in meow normal / emacs mode (read-only).  Starting
   ;; a meow selection auto-freezes the buffer via
   ;; `ghostel-mark-activation-input-mode', so copying is stable.
-  (add-hook 'ghostel-mode-hook #'cr/ghostel-meow-sync)
+  (add-hook 'ghostel-mode-hook #'me/ghostel-meow-sync)
   ;; C-; clears the visible screen (preserves scrollback).  Bound on the
   ;; base map so it is inherited by every input mode that parents it.
   (define-key ghostel-mode-map (kbd "C-;") #'ghostel-clear))
@@ -78,11 +78,11 @@ Modeled on the meow--setup-eat-eshell shim in meow-shims.el."
 ;; the shell from $SHELL on its own, so a zero-arg wrapper is enough.
 ;; Aliasing (rather than key remapping) means `M-x ansi-term' / `M-x term'
 ;; also open Ghostel, not just keys bound to them.
-(defalias 'ansi-term #'cr/terminal)
-(defalias 'term       #'cr/terminal)
+(defalias 'ansi-term #'me/terminal)
+(defalias 'term       #'me/terminal)
 
 ;; SPC t opens a terminal from anywhere, in any meow state.
 (with-eval-after-load 'meow
-  (meow-leader-define-key '("t" . cr/terminal)))
+  (meow-leader-define-key '("t" . me/terminal)))
 
 (provide 'terminal)

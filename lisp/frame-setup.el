@@ -6,35 +6,35 @@
 ;;; restore them by populating `initial-frame-alist' BEFORE the initial
 ;;; frame is created (called from early-init.el, so no resize flicker).
 
-(defconst cr/frame-state-file
+(defconst me/frame-state-file
   (expand-file-name "frame-state" user-emacs-directory))
 
-(defun cr/load-frame-state ()
+(defun me/load-frame-state ()
   "Return saved frame geometry as an alist, or nil if none / unreadable."
-  (when (file-exists-p cr/frame-state-file)
+  (when (file-exists-p me/frame-state-file)
     (with-temp-buffer
-      (insert-file-contents cr/frame-state-file)
+      (insert-file-contents me/frame-state-file)
       (ignore-errors (read (current-buffer))))))
 
-(defun cr/restore-frame-state ()
+(defun me/restore-frame-state ()
   "Populate `initial-frame-alist' from the saved frame geometry."
-  (when-let ((params (cr/load-frame-state)))
+  (when-let ((params (me/load-frame-state)))
     (dolist (key '(left top width height))
       (when-let ((cell (assq key params)))
         (setf (alist-get key initial-frame-alist) (cdr cell))))))
 
-(defun cr/save-frame-state ()
-  "Write the selected frame's geometry to `cr/frame-state-file'.
+(defun me/save-frame-state ()
+  "Write the selected frame's geometry to `me/frame-state-file'.
 No-op outside a graphical display."
   (when (display-graphic-p)
     (let ((f (selected-frame)))
-      (with-temp-file cr/frame-state-file
+      (with-temp-file me/frame-state-file
         (insert (prin1-to-string
                  (list (cons 'left   (frame-parameter f 'left))
                        (cons 'top    (frame-parameter f 'top))
                        (cons 'width  (frame-parameter f 'width))
                        (cons 'height (frame-parameter f 'height)))))))))
 
-(add-hook 'kill-emacs-hook #'cr/save-frame-state)
+(add-hook 'kill-emacs-hook #'me/save-frame-state)
 
 (provide 'frame-setup)
