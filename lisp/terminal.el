@@ -34,9 +34,13 @@
 ;; provided only after every sub-module (incl. meow-helpers) has loaded.
 
 (defun cr/terminal ()
-  "Open a Ghostel terminal buffer."
+  "Open a fresh Ghostel terminal buffer in the selected window.
+Always creates a new shell (never reuses an existing ghostel buffer),
+so each call — including from a freshly split window — gives an
+independent terminal.  Passes the non-numeric prefix arg through to
+`ghostel', which is what forces a brand-new buffer."
   (interactive)
-  (ghostel))
+  (ghostel '(4)))
 
 (defun cr/ghostel-meow-sync ()
   "Bind ghostel input modes to meow states in a ghostel buffer.
