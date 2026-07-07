@@ -24,7 +24,7 @@
 ;; first frame appears at the remembered size/position with no flicker.
 (add-to-list 'load-path (expand-file-name "lisp/" user-emacs-directory))
 (require 'frame-setup)
-(cr/restore-frame-state)
+(me/restore-frame-state)
 
 ;; Built-in fallback theme — switched to tokyonight-moon in init.el
 ;; once elpaca has installed tokyonight-themes.

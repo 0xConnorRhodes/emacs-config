@@ -9,19 +9,41 @@
 (declare-function meow-normal-define-key  "meow-helpers")
 (declare-function meow-global-mode        "meow-core")
 (declare-function meow-thing-register     "meow-thing")
+;; Ergonomic helper commands (see issue #506) call into these meow
+;; internals; declare them so byte-compilation is warning-free.
+(declare-function meow-mark-word          "meow-command")
+(declare-function meow-mark-symbol        "meow-command")
+(declare-function meow-pop-selection      "meow-command")
+(declare-function meow--cancel-selection  "meow-command")
+(declare-function meow-end-of-thing       "meow-command")
+(declare-function meow-change             "meow-command")
+(declare-function meow-save               "meow-command")
+(declare-function meow-yank               "meow-command")
+(declare-function meow-yank-pop           "meow-command")
+(declare-function meow-reverse            "meow-command")
+(declare-function meow-start-kmacro       "meow-command")
+(declare-function meow-end-kmacro         "meow-command")
+(declare-function eldoc-doc-buffer        "eldoc")
 (defvar meow-cheatsheet-layout)
 (defvar meow-cheatsheet-layout-qwerty)
 (defvar meow-char-thing-table)
 (defvar meow-use-clipboard)
+(defvar meow-selection-command-fallback)
+(defvar eldoc--doc-buffer)
+(defvar defining-kbd-macro)
 
-(defun cr/find-note ()
+(defun me/find-note ()
   "Pick a file in ~/notes and visit it as a buffer."
   (interactive)
   (let ((default-directory (expand-file-name "~/notes/")))
     (call-interactively #'find-file)))
 
 ;; Cmd+, opens the notes picker from anywhere, in any mode.
-(global-set-key (kbd "s-,") #'cr/find-note)
+(global-set-key (kbd "s-,") #'me/find-note)
+
+;; Cmd+u / Cmd+i cycle to previous / next buffer.
+(global-set-key (kbd "s-u") #'previous-buffer)
+(global-set-key (kbd "s-i") #'next-buffer)
 
 (defun my-toggle-case-region (beg end)
   "Invert the case of the characters in the active region.
@@ -43,105 +65,253 @@ With no active region, toggle the character under point and advance (vim-style).
     (when single
       (forward-char -1))))
 
+;;; --- Ergonomic helper commands (from meow issue #506) -------------------
+;;; These give the layout its value-add over vanilla meow: word/symbol
+;;; expansion on a single key, vim-style line yank, smart reverse, etc.
+(require 'subr-x)                       ; string-trim-right
+
+(defun meow-word ()
+  "Expand word/symbol under cursor.
+On first press selects the current word; on the second press expands
+to the whole symbol.  Replaces having separate `meow-mark-word' and
+`meow-mark-symbol' keys."
+  (interactive)
+  (if (and (use-region-p)
+           (equal (car (region-bounds))
+                  (bounds-of-thing-at-point 'word)))
+      (meow-mark-symbol 1)
+    (progn
+      (when (and (mark)
+                 (equal (car (region-bounds))
+                        (bounds-of-thing-at-point 'symbol)))
+        (meow-pop-selection))
+      (meow-mark-word 1))))
+
+(defun meow-kill-line ()
+  "Kill till the end of line, respecting `meow-use-clipboard'."
+  (interactive)
+  (let ((select-enable-clipboard meow-use-clipboard))
+    (kill-line)))
+
+(defun meow-change-line ()
+  "Kill till end of line and switch to INSERT state."
+  (interactive)
+  (meow--cancel-selection)
+  (meow-end-of-thing
+   (car (rassoc 'line meow-char-thing-table)))
+  (meow-change))
+
+(defun meow-save-clipboard ()
+  "Copy selection explicitly to the system clipboard."
+  (interactive)
+  (let ((meow-use-clipboard t))
+    (meow-save)))
+
+(defvar meow--trim-yank nil
+  "Dynamically bound by `meow-yank-dwim' to trim trailing newlines.")
+
+(defun meow-insert-for-yank-advice (orig-fn str)
+  "Advice for `insert-for-yank' to correctly insert whole-line yanks.
+When `meow--trim-yank' is non-nil, trailing newlines are stripped from
+STR.  Line content is inserted at the beginning of the line so that
+yanking a previously killed line lands above the cursor rather than
+mid-line."
+  (when meow--trim-yank
+    (setq str (string-trim-right str "\\n")))
+  (if (and (not (eq (point) (1+ (line-end-position 0))))
+           (string-match-p "^.+\\n$" str))
+      (save-excursion
+        (beginning-of-line)
+        (funcall orig-fn str))
+    (funcall orig-fn str)))
+
+(defun meow-yank-dwim ()
+  "Smart yank: trims trailing newline when yanking over a selection."
+  (interactive)
+  (advice-add 'insert-for-yank :around #'meow-insert-for-yank-advice)
+  (if (use-region-p)
+      (let ((meow--trim-yank t))
+        (delete-region (region-beginning) (region-end))
+        (meow-yank))
+    (meow-yank))
+  (advice-remove 'insert-for-yank #'meow-insert-for-yank-advice))
+
+(defun meow-yank-pop-dwim ()
+  "Smart yank-pop: trims trailing newline when yanking over a selection."
+  (interactive)
+  (advice-add 'insert-for-yank :around #'meow-insert-for-yank-advice)
+  (if (use-region-p)
+      (let ((meow--trim-yank t))
+        (delete-region (region-beginning) (region-end))
+        (meow-yank-pop))
+    (meow-yank-pop))
+  (advice-remove 'insert-for-yank #'meow-insert-for-yank-advice))
+
+(defun meow-smart-reverse ()
+  "Reverse the current selection, or begin a negative argument.
+With an active region, behaves as `meow-reverse'.  Without one, acts
+as `negative-argument' so that a preceding count can reverse the
+direction of the next motion."
+  (interactive)
+  (if (use-region-p)
+      (meow-reverse)
+    (negative-argument nil)))
+
+(defun meow-kmacro ()
+  "Toggle recording of a keyboard macro.
+Ends the current recording if one is in progress; otherwise starts one."
+  (interactive)
+  (if defining-kbd-macro
+      (meow-end-kmacro)
+    (meow-start-kmacro)))
+
+(defun meow-eldoc ()
+  "Toggle display of the eldoc documentation window."
+  (interactive)
+  (if (get-buffer-window eldoc--doc-buffer)
+      (delete-window (get-buffer-window eldoc--doc-buffer))
+    (eldoc-doc-buffer t)))
+
 (defun meow-setup ()
   (setq meow-cheatsheet-layout meow-cheatsheet-layout-qwerty)
 
-  ;; --- Default meow qwerty bindings ---
+  ;; --- Ergonomic (ijkl) layout ---
+  ;; Adapted from https://github.com/meow-edit/meow/issues/506 — a
+  ;; statistically-derived keymap that uses an inverted-T (ijkl) for
+  ;; movement and frees up `n' and `;' as in-normal-mode prefix keys.
+  ;; Motion mode (dired, proced, ...) mirrors the same up/down keys.
   (meow-motion-define-key
-   '("j" . meow-next)
-   '("k" . meow-prev)
+   '("i" . meow-prev)
+   '("k" . meow-next)
    '("<escape>" . ignore))
   (meow-leader-define-key
-   ;; Use SPC (0-9) for digit arguments.
-   '("1" . meow-digit-argument)
-   '("2" . meow-digit-argument)
-   '("3" . meow-digit-argument)
-   '("4" . meow-digit-argument)
-   '("5" . meow-digit-argument)
-   '("6" . meow-digit-argument)
-   '("7" . meow-digit-argument)
-   '("8" . meow-digit-argument)
-   '("9" . meow-digit-argument)
-   '("0" . meow-digit-argument)
-   '("/" . meow-keypad-describe-key)
-   '("?" . meow-cheatsheet))
+    ;; Use SPC (0-9) for digit arguments.
+    '("1" . meow-digit-argument)
+    '("2" . meow-digit-argument)
+    '("3" . meow-digit-argument)
+    '("4" . meow-digit-argument)
+    '("5" . meow-digit-argument)
+    '("6" . meow-digit-argument)
+    '("7" . meow-digit-argument)
+    '("8" . meow-digit-argument)
+    '("9" . meow-digit-argument)
+    '("0" . meow-digit-argument)
+    '("/" . meow-keypad-describe-key)
+    '("?" . meow-cheatsheet))
   (meow-normal-define-key
+   ;; expansion
    '("0" . meow-expand-0)
-   '("9" . meow-expand-9)
-   '("8" . meow-expand-8)
-   '("7" . meow-expand-7)
-   '("6" . meow-expand-6)
-   '("5" . meow-expand-5)
-   '("4" . meow-expand-4)
-   '("3" . meow-expand-3)
-   '("2" . meow-expand-2)
    '("1" . meow-expand-1)
-   '("-" . negative-argument)
-   '(";" . meow-reverse)
-   '("," . meow-inner-of-thing)
-   '("." . meow-bounds-of-thing)
-   '("[" . meow-beginning-of-thing)
-   '("]" . meow-end-of-thing)
-   '("a" . meow-append)
-   '("A" . meow-open-below)
-   '("b" . meow-back-word)
-   '("B" . meow-back-symbol)
-   '("c" . meow-change)
-   '("d" . meow-delete)
-   '("D" . meow-backward-delete)
-   '("e" . meow-next-word)
-   '("E" . meow-next-symbol)
-   '("f" . meow-find)
-   '("g" . meow-cancel-selection)
-   '("G" . meow-grab)
-   '("h" . meow-left)
-   '("H" . meow-left-expand)
-   '("i" . meow-insert)
-   '("I" . meow-open-above)
-   '("j" . meow-next)
-   '("J" . meow-next-expand)
-   '("k" . meow-prev)
-   '("K" . meow-prev-expand)
-   '("l" . meow-right)
-   '("L" . meow-right-expand)
-   '("m" . meow-join)
-   '("n" . meow-search)
-   '("o" . meow-block)
-   '("O" . meow-to-block)
-   '("p" . meow-yank)
-   '("q" . meow-quit)
-   '("Q" . meow-goto-line)
-   '("r" . meow-replace)
-   '("R" . meow-swap-grab)
-   '("s" . meow-kill)
-   '("t" . meow-till)
-   '("u" . meow-undo)
-   '("U" . meow-undo-in-selection)
-   '("v" . meow-visit)
-   '("w" . meow-mark-word)
-   '("W" . meow-mark-symbol)
-   '("x" . meow-line)
-   '("X" . meow-goto-line)
-   '("y" . meow-save)
-   '("Y" . meow-sync-grab)
-   '("z" . meow-pop-selection)
-   '("'" . repeat)
-   '("<escape>" . ignore))
+   '("2" . meow-expand-2)
+   '("3" . meow-expand-3)
+   '("4" . meow-expand-4)
+   '("5" . meow-expand-5)
+   '("6" . meow-expand-6)
+   '("7" . meow-expand-7)
+   '("8" . meow-expand-8)
+    '("9" . meow-expand-9)
+    '("'" . meow-smart-reverse)
 
-   ;; --- Custom keybinds ---
+   ;; movement (inverted-T ijkl)
+   '("i" . meow-prev)
+   '("k" . meow-next)
+   '("j" . meow-left)
+   '("l" . meow-right)
+
+   '("y" . meow-search)
+   '("/" . meow-visit)
+
+   ;; movement (expand variants)
+   '("I" . meow-prev-expand)
+   '("K" . meow-next-expand)
+   '("J" . meow-left-expand)
+   '("L" . meow-right-expand)
+
+   ;; word/symbol motion
+   '("u" . meow-back-word)
+   '("U" . meow-back-symbol)
+   '("o" . meow-next-word)
+   '("O" . meow-next-symbol)
+
+    ;; selection / grab
+    '("a" . meow-word)
+    '("s" . meow-line)
+    '("S" . meow-goto-line)
+    '("w" . meow-block)
+    '("q" . meow-join)
+    '("g" . meow-grab)
+    '("G" . meow-pop-grab)
+    '("p" . meow-cancel-selection)
+    '("P" . meow-pop-selection)
+
+    ;; find / till
+    '("x" . meow-till)
+    '("X" . meow-find)
+
+    ;; thing selection
+    '("," . meow-beginning-of-thing)
+    '("." . meow-end-of-thing)
+    '("<" . meow-inner-of-thing)
+    '(">" . meow-bounds-of-thing)
+
+    ;; editing
+    '("d" . meow-kill)
+    '("D" . meow-kill-line)
+    '("f" . meow-change)
+    '("F" . meow-change-line)
+    '("t" . meow-delete)
+    '("T" . meow-eldoc)
+    '("c" . meow-save)
+    '("C" . meow-save-clipboard)
+    '("v" . meow-yank-dwim)
+    '("V" . meow-yank-pop-dwim)
+
+   ;; insert / append / open
+   '("e" . meow-insert)
+   '("E" . meow-open-above)
+   '("r" . meow-append)
+   '("R" . meow-open-below)
+
+    ;; undo
+    '("h" . undo-only)
+    '("H" . undo-redo)
+
+    ;; kmacro (toggle on m, call on M)
+    '("m" . meow-kmacro)
+    '("M" . kmacro-call-macro)
+
+    ;; case
+    '("N" . upcase-dwim)
+
+    ;; open / split line
+    '("b" . open-line)
+    '("B" . split-line)
+
+    ;; query-replace
+    '("z" . query-replace-regexp)
+
+    ;; rigid indent
+    '("[" . indent-rigidly-left-to-tab-stop)
+    '("]" . indent-rigidly-right-to-tab-stop)
+
+    ;; n prefix — editing commands
+    '("nf" . meow-comment)
+    '("nm" . kmacro-edit-macro)
+    '("nn" . downcase-dwim)
+    '("nN" . capitalize-dwim)
+
+    ;; ; prefix — general commands
+    '(";f" . save-buffer)
+    '(";F" . save-some-buffers)
+
+    ;; ignore escape
+    '("<escape>" . ignore))
+
+  ;; --- Non-conflicting conveniences (kept from previous config) ---
   (meow-normal-define-key
    '("~" . my-toggle-case-region)
    '(":" . execute-extended-command)
-   ;; From https://joshblais.com/blog/meow-in-emacs/ (non-conflicting)
-   '("*" . meow-visit)
-   '("%" . meow-block)
-   '("^" . back-to-indentation)
-   '("C" . (lambda () (interactive) (meow-kill) (meow-insert)))
-   '("M" . meow-mark-symbol)
-   '("N" . meow-next-expand)
-   '("@" . kmacro-end-or-call-macro)
-   '("S" . meow-pop-selection)
-   '("V" . meow-visit))
+   '("^" . back-to-indentation))
 
   ;; Leader keys from https://joshblais.com/blog/meow-in-emacs/
   ;; (built-in commands only; package-dependent binds omitted)
@@ -184,40 +354,40 @@ With no active region, toggle the character under point and advance (vim-style).
 (use-package meow
   :demand t
   :config
-  ;; meow-save (y) / meow-kill (s) by default only touch the kill-ring:
+  ;; meow-save / meow-kill by default only touch the kill-ring:
   ;; meow-save binds `select-enable-clipboard' to `meow-use-clipboard'
   ;; around `kill-ring-save', and this var defaults to nil.  Set it t so
   ;; yanks/copies also land on the system clipboard (kill-ring stays in
   ;; sync with the pasteboard).
   (setq meow-use-clipboard t)
+  ;; When an editing command (kill/change/pop-selection/...) is invoked
+  ;; with no active selection, fall back to the char/word/grab-level
+  ;; variant instead of erroring.  This is what makes `d' delete a
+  ;; single character and `f' change a single character when nothing is
+  ;; selected — central to the issue #506 layout.
+  (setq meow-selection-command-fallback
+        '((meow-change          . meow-change-char)
+          (meow-kill            . meow-delete)
+          (meow-cancel-selection . keyboard-quit)
+          (meow-pop-selection   . meow-pop-grab)
+          (meow-beacon-change   . meow-beacon-change-char)))
   (meow-setup)
   (meow-global-mode 1)
-  ;; Text-object types for quote/angle selection (from joshblais.com/blog/meow-in-emacs/)
+  ;; Text-object types for the ergonomic layout.  `angle' is registered with
+  ;; the `pair' matcher so `< ... >' behaves like the bracket pairs.  The
+  ;; char-thing-table assigns a home-row key to each thing type used by
+  ;; meow-beginning/end/inner/bounds-of-thing (see meow-tutor-ergo).
   (meow-thing-register 'angle
-                       '(regexp "<" ">")
-                       '(regexp "<" ">"))
-  (meow-thing-register 'double-quote
-                       '(regexp "\"" "\"")
-                       '(regexp "\"" "\""))
-  (meow-thing-register 'single-quote
-                       '(regexp "'" "'")
-                       '(regexp "'" "'"))
-  (meow-thing-register 'backtick
-                       '(regexp "`" "`")
-                       '(regexp "`" "`"))
+                       '(pair ("<") (">"))
+                       '(pair ("<") (">")))
   (setq meow-char-thing-table
-        '((?\( . round)
-          (?\[ . square)
-          (?\{ . curly)
-          (?\< . angle)
-          (?\" . double-quote)
-          (?\' . single-quote)
-          (?\` . backtick)
-          (?e . symbol)
-          (?w . window)
-          (?b . buffer)
-          (?p . paragraph)
-          (?l . line)
-          (?d . defun))))
+        '((?f . round)
+          (?d . square)
+          (?s . curly)
+          (?a . angle)
+          (?r . string)
+          (?v . paragraph)
+          (?c . line)
+          (?x . buffer))))
 
 (provide 'keybinds)

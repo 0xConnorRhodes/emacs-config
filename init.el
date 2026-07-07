@@ -58,4 +58,23 @@
 (require 'windows-setup)
 (require 'org-setup)
 (require 'keybinds)
+(require 'meow-tutor-ergo)
 (require 'terminal)
+
+;;; --- reload config -------------------------------------------------------
+;; Force-reloads init.el plus every lisp/ module so edits anywhere in the
+;; config are picked up without restarting Emacs. `load-file' bypasses the
+;; `features' check, so modules that already `provide' themselves are still
+;; re-evaluated (a plain `require' would skip them). `elpaca-setup' is
+;; intentionally excluded: it bootstraps the package manager and re-running
+;; it at runtime can wedge elpaca's queues. The tokyonight `:wait t' form
+;; returns immediately at steady state but may briefly block if elpaca is
+;; mid-install.
+(defun me/reload-config ()
+  "Reload init.el and the forge emacs config modules from lisp/."
+  (interactive)
+  (load-file (expand-file-name "init.el" user-emacs-directory))
+  (dolist (file '("files-setup" "windows-setup" "org-setup" "keybinds" "meow-tutor-ergo" "terminal"))
+    (load-file (expand-file-name (concat "lisp/" file ".el")
+                                 user-emacs-directory)))
+  (message "Forge config reloaded."))
