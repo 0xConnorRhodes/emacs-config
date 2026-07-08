@@ -60,4 +60,21 @@ unchanged."
       (with-temp-file path))
     (find-file path)))
 
+;;; --- Quick notes ---------------------------------------------------------
+;; SPC m m creates a new quick note under ~/notes/q as an org file,
+;; timestamped to the second so every note gets a unique filename. Unlike
+;; `me/new-meeting-note' there is no name prompt — just capture and go.
+
+(defun me/new-quick-note ()
+  "Create a new quick note under ~/notes/q and visit it.
+The note is saved as ~/notes/q/<yymmdd>-<hhmmss>.org, created empty."
+  (interactive)
+  (let* ((dir (expand-file-name "~/notes/q"))
+         (stamp (format-time-string "%y%m%d-%H%M%S"))
+         (path (expand-file-name (concat stamp ".org") dir)))
+    (make-directory dir t)
+    (unless (file-exists-p path)
+      (with-temp-file path))
+    (find-file path)))
+
 (provide 'org-setup)
