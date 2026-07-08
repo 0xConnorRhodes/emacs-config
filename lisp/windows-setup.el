@@ -72,6 +72,28 @@ No-op when there is only one window and one buffer left."
    ((> (length (buffer-list)) 1)   (kill-buffer (current-buffer)))
    (t (message "Last buffer; nothing to close."))))
 
+;;; --- zoom toggle (Cmd+E) --------------------------------------------------
+;; Mirrors the Snacks zen zoom bound to <D-e> in nvim: the first press
+;; maximizes the selected window by deleting the others (after stashing
+;; the prior layout); the second restores it. `current-window-configuration'
+;; / `set-window-configuration' capture and rebuild a whole frame's
+;; window tree, including point and markers.
+(defvar me/zoom--saved-config nil
+  "Window configuration captured by `me/toggle-zoom'.
+Non-nil while the selected window is zoomed (maximized) within its frame.")
+
+(defun me/toggle-zoom ()
+  "Zoom the selected window to fill its frame, or restore the prior layout.
+First press saves the current window configuration and deletes the other
+windows; the second restores the saved layout."
+  (interactive)
+  (if me/zoom--saved-config
+      (let ((config me/zoom--saved-config))
+        (setq me/zoom--saved-config nil)
+        (set-window-configuration config))
+    (setq me/zoom--saved-config (current-window-configuration))
+    (delete-other-windows)))
+
 ;;; --- keybindings ----------------------------------------------------------
 ;; In Meow's normal/insert/motion states, the keymap is built with
 ;; `suppress-keymap', which binds the catch-all [t] to `undefined' and
@@ -82,6 +104,7 @@ No-op when there is only one window and one buffer left."
 ;; Cmd+Opt+hjkl  →  directional split (and switch to the new window)
 ;; C-hjkl        →  directional cursor move between windows
 ;; Cmd+W         →  close split, else kill buffer
+;; Cmd+E         →  zoom the active pane to fill the frame (toggle)
 (with-eval-after-load 'meow-keymap
   (dolist (map (list meow-normal-state-keymap
                      meow-insert-state-keymap
@@ -94,6 +117,7 @@ No-op when there is only one window and one buffer left."
     (define-key map (kbd "C-j")   #'windmove-down)
     (define-key map (kbd "C-k")   #'windmove-up)
     (define-key map (kbd "C-l")   #'windmove-right)
-    (define-key map (kbd "s-w")   #'me/close-window-or-buffer)))
+    (define-key map (kbd "s-w")   #'me/close-window-or-buffer)
+    (define-key map (kbd "s-e")   #'me/toggle-zoom)))
 
 (provide 'windows-setup)
