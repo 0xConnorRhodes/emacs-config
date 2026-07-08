@@ -29,6 +29,7 @@
 (defvar meow-char-thing-table)
 (defvar meow-use-clipboard)
 (defvar meow-selection-command-fallback)
+(defvar meow-keypad-meta-prefix)
 (defvar eldoc--doc-buffer)
 (defvar defining-kbd-macro)
 
@@ -337,8 +338,9 @@ Ends the current recording if one is in progress; otherwise starts one."
    '("b D" . bookmark-delete)
    '("RET" . bookmark-jump)
    '("o b" . browse-url-of-file)
-    '("C" . org-capture)
-    '("e w" . eww))
+     '("C" . org-capture)
+     '("m t" . me/new-meeting-note)
+     '("e w" . eww))
 
   ;; Motion keys from https://joshblais.com/blog/meow-in-emacs/
   (meow-motion-define-key
@@ -376,6 +378,8 @@ Ends the current recording if one is in progress; otherwise starts one."
           (meow-cancel-selection . keyboard-quit)
           (meow-pop-selection   . meow-pop-grab)
           (meow-beacon-change   . meow-beacon-change-char)))
+  ;; Use SPC k (not SPC m) as the Meta prefix in keypad state.
+  (setq meow-keypad-meta-prefix ?k)
   (meow-setup)
   (meow-global-mode 1)
   ;; Text-object types for the ergonomic layout.  `angle' is registered with

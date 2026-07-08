@@ -558,28 +558,28 @@ To understand the behavior better, do the following exercise:
  Once Keypad is started, your single key input, will be translated
  based on following rules:
 
- 1. The first letter input, except x, c, h, m, g will be
- translated to C-c <key>.
+ 1. The first letter input, except x, c, h, k, g will be
+  translated to C-c <key>.
 
- Example: a => C-c a
+  Example: a => C-c a
 
- Press SPC a, call the command on C-c a, which is
- undefined by default.
+  Press SPC a, call the command on C-c a, which is
+  undefined by default.
 
- 2. m will be translated to M-, means next input should be
- modified with Meta.
+  2. k will be translated to M-, means next input should be
+  modified with Meta.
 
- Example: m h => M-h
+  Example: k h => M-h
 
- Press SPC m h, call the command on M-h, which is
- mark-paragraph by default.
+  Press SPC k h, call the command on M-h, which is
+  mark-paragraph by default.
 
- 3. Several keys are bound to prefixes similarly. Specifically,
- x -> C-x
- h -> C-h
- c -> C-c
- m -> M-
- g -> C-M-
+  3. Several keys are bound to prefixes similarly. Specifically,
+  x -> C-x
+  h -> C-h
+  c -> C-c
+  k -> M-
+  g -> C-M-
 
  4. Any key following a prefix is interpreted as C-<key>.
 
@@ -590,10 +590,10 @@ To understand the behavior better, do the following exercise:
 
  5. Use SPC to indicate a literal key, which will not be modified with C-
 
- Example: m g SPC g => M-g g
+  Example: k g SPC g => M-g g
 
- Press SPC m g SPC g, call the command on M-g g, which is
- goto-line by default.
+  Press SPC k g SPC g, call the command on M-g g, which is
+  goto-line by default.
 
  Sometimes, you can omit this SPC when there's no ambiguity.
 
