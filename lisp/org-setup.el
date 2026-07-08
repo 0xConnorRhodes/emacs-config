@@ -32,4 +32,32 @@
   (org-mode . visual-line-mode)
   (org-mode . (lambda () (setq line-spacing 0.15))))
 
+;;; --- Meeting notes -------------------------------------------------------
+;; SPC m t creates a new meeting note under ~/notes/mt as an org file,
+;; adapted from the equivalent <leader>mt shortcut in the nvim config.
+
+(defun me/slugify (string)
+  "Convert STRING to a URL-friendly slug.
+Lowercase, spaces to dashes, strip non-alphanumeric, collapse and trim dashes."
+  (let ((s (downcase string)))
+    (setq s (replace-regexp-in-string "[^a-z0-9 -]" "" s))
+    (setq s (replace-regexp-in-string " " "-" s))
+    (setq s (replace-regexp-in-string "-+" "-" s))
+    (replace-regexp-in-string "^-\\|-$" "" s)))
+
+(defun me/new-meeting-note (name)
+  "Create a new meeting note named NAME under ~/notes/mt and visit it.
+The note is saved as ~/notes/mt/<yymmdd>-<slug>.org, where SLUG is NAME
+converted by `me/slugify'. If the file already exists it is visited
+unchanged."
+  (interactive "sMeeting name: ")
+  (let* ((dir (expand-file-name "~/notes/mt"))
+         (stamp (format-time-string "%y%m%d"))
+         (slug (me/slugify name))
+         (path (expand-file-name (concat stamp "-" slug ".org") dir)))
+    (make-directory dir t)
+    (unless (file-exists-p path)
+      (with-temp-file path))
+    (find-file path)))
+
 (provide 'org-setup)
