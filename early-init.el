@@ -26,6 +26,9 @@
 (require 'frame-setup)
 (me/restore-frame-state)
 
-;; Built-in fallback theme — switched to tokyonight-moon in init.el
-;; once package-vc has installed tokyonight-themes.
-(load-theme 'modus-vivendi t)
+;; Custom tokyonight-moon theme — lives in configs/emacs/themes/ (symlinked
+;; into ~/.emacs.d/themes/). Self-contained, no external deps, so safe to
+;; load here before any package machinery is up.
+(add-to-list 'custom-theme-load-path
+             (expand-file-name "themes" user-emacs-directory))
+(load-theme 'tokyonight-moon t)
