@@ -1,11 +1,11 @@
 ;;; init.el --- entry point
 ;;;
-;;; Loads the elpaca bootstrap + use-package setup, sets core editor UI/file
+;;; Loads the package.el bootstrap + use-package setup, sets core editor UI/file
 ;;; defaults, then loads feature modules from lisp/ (org-setup, keybinds).
 
 ;;; --- modules -------------------------------------------------------------
 (add-to-list 'load-path (expand-file-name "lisp/" user-emacs-directory))
-(require 'elpaca-setup)
+(require 'package-setup)
 
 ;;; --- core editor / UI defaults ------------------------------------------
 ;; `emacs' is a built-in feature: always already loaded, so :custom and
@@ -31,11 +31,12 @@
 
 ;;; --- theme ---------------------------------------------------------------
 ;; tokyonight-themes (xuchengpeng) — overrides the modus-vivendi fallback
-;; loaded in early-init.el. Not on MELPA, so install from GitHub directly.
-;; :wait t blocks until the package is built so the theme loads on the
-;; same run rather than after restart.
+;; loaded in early-init.el. Not on MELPA, so install from GitHub via
+;; package-vc (`:vc' keyword) instead of the archive-based `:ensure'.
+;; `:demand t' loads the theme immediately so it applies on this run rather
+;; than after restart.
 (use-package tokyonight-themes
-  :ensure (:fetcher github :repo "xuchengpeng/tokyonight-themes" :wait t)
+  :vc (:url "https://github.com/xuchengpeng/tokyonight-themes")
   :demand t
   :config
   (load-theme 'tokyonight-moon t))
@@ -65,11 +66,11 @@
 ;; Force-reloads init.el plus every lisp/ module so edits anywhere in the
 ;; config are picked up without restarting Emacs. `load-file' bypasses the
 ;; `features' check, so modules that already `provide' themselves are still
-;; re-evaluated (a plain `require' would skip them). `elpaca-setup' is
-;; intentionally excluded: it bootstraps the package manager and re-running
-;; it at runtime can wedge elpaca's queues. The tokyonight `:wait t' form
-;; returns immediately at steady state but may briefly block if elpaca is
-;; mid-install.
+;; re-evaluated (a plain `require' would skip them). `package-setup' is
+;; safe to re-run: `package-initialize' is idempotent and
+;; `package-refresh-contents' is guarded by the `unless
+;; package-archive-contents' check, so a reload won't trigger a network
+;; fetch.
 (defun me/reload-config ()
   "Reload init.el and the forge emacs config modules from lisp/."
   (interactive)
