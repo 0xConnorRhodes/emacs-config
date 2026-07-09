@@ -1,7 +1,7 @@
 ;;; windows-setup.el --- window mgmt: directional splits & movement -*- lexical-binding: t; -*-
 
 ;; Tell the byte/native compiler about meow's state keymaps without requiring
-;; meow at compile time (installed by elpaca; not on `load-path' during batch
+;; meow at compile time (installed by package.el; not on `load-path' during batch
 ;; compilation). The bindings themselves are installed at runtime inside
 ;; `with-eval-after-load 'meow-keymap' below.
 (defvar meow-normal-state-keymap)
