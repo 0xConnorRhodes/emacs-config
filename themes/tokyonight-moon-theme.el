@@ -94,15 +94,15 @@ Port of folke/tokyonight.nvim (moon palette).")
      (diff-chg       "#252a3f")        ; blend_bg(blue7,  0.15)
 
      ;; rainbow palette (lua/tokyonight/colors/init.lua)
-     ;; order = { blue, yellow, green, teal, magenta, purple, orange, red }
-     (rb1-fg blue)   (rb1-bg "#2c314a")    ; blend_bg(blue,    0.1)
-     (rb2-fg yellow) (rb2-bg "#38343c")    ; blend_bg(yellow,  0.1)
-     (rb3-fg green)  (rb3-bg "#32383f")    ; blend_bg(green,   0.1)
-     (rb4-fg teal)   (rb4-bg "#263644")    ; blend_bg(teal,    0.1)
-     (rb5-fg magenta)(rb5-bg "#32304a")    ; blend_bg(magenta, 0.1)
-     (rb6-fg purple) (rb6-bg "#383148")    ; blend_bg(purple,  0.1)
-     (rb7-fg orange) (rb7-bg "#382f3b")    ; blend_bg(orange,  0.1)
-     (rb8-fg red)    (rb8-bg "#382c3d"))   ; blend_bg(red,     0.1)
+      ;; order = { yellow, green, teal, magenta, purple, orange, red, blue }
+      (rb1-fg yellow) (rb1-bg "#38343c")    ; blend_bg(yellow,  0.1)
+      (rb2-fg green)  (rb2-bg "#32383f")    ; blend_bg(green,   0.1)
+      (rb3-fg teal)   (rb3-bg "#263644")    ; blend_bg(teal,    0.1)
+      (rb4-fg magenta)(rb4-bg "#32304a")    ; blend_bg(magenta, 0.1)
+      (rb5-fg purple) (rb5-bg "#383148")    ; blend_bg(purple,  0.1)
+      (rb6-fg orange) (rb6-bg "#382f3b")    ; blend_bg(orange,  0.1)
+      (rb7-fg red)    (rb7-bg "#382c3d")    ; blend_bg(red,     0.1)
+      (rb8-fg blue)   (rb8-bg "#2c314a"))   ; blend_bg(blue,    0.1)
 
   ;; Raw palette entries that are referenced only inside the derived-color
   ;; comments above (their blended results are what actually get used).
