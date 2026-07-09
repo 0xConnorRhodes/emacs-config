@@ -1,5 +1,4 @@
-;;; tokyonight-moon-theme.el --- TokyoNight "moon" (LazyVim default) for Emacs
-;; -*- lexical-binding: t; -*-
+;;; tokyonight-moon-theme.el --- TokyoNight "moon" (LazyVim default) for Emacs -*- lexical-binding: t; -*-
 
 ;; Author: Connor Rhodes
 ;; Version: 1.0
@@ -104,6 +103,11 @@ Port of folke/tokyonight.nvim (moon palette).")
      (rb6-fg purple) (rb6-bg "#383148")    ; blend_bg(purple,  0.1)
      (rb7-fg orange) (rb7-bg "#382f3b")    ; blend_bg(orange,  0.1)
      (rb8-fg red)    (rb8-bg "#382c3d"))   ; blend_bg(red,     0.1)
+
+  ;; Raw palette entries that are referenced only inside the derived-color
+  ;; comments above (their blended results are what actually get used).
+  (ignore bg-dark1 blue0 blue2 blue7 dark3 green2 magenta2
+          bg-sidebar bg-float fg-float todo)
 
   (custom-theme-set-faces
    'tokyonight-moon
@@ -230,18 +234,38 @@ Port of folke/tokyonight.nvim (moon palette).")
    `(dired-flagged                    ((t (:foreground ,red))))
    `(dired-perm-write                 ((t (:foreground ,fg-dark))))
 
-   ;; ---------------- org mode ----------------
-   ;; headline rainbow — mirrors @markup.heading.N.markdown
-   `(org-level-1                      ((t (:foreground ,rb1-fg :background ,rb1-bg :weight bold :overline nil))))
-   `(org-level-2                      ((t (:foreground ,rb2-fg :background ,rb2-bg :weight bold))))
-   `(org-level-3                      ((t (:foreground ,rb3-fg :background ,rb3-bg :weight bold))))
-   `(org-level-4                      ((t (:foreground ,rb4-fg :background ,rb4-bg :weight bold))))
-   `(org-level-5                      ((t (:foreground ,rb5-fg :background ,rb5-bg :weight bold))))
-   `(org-level-6                      ((t (:foreground ,rb6-fg :background ,rb6-bg :weight bold))))
-   `(org-level-7                      ((t (:foreground ,rb7-fg :background ,rb7-bg :weight bold))))
-   `(org-level-8                      ((t (:foreground ,rb8-fg :background ,rb8-bg :weight bold))))
+   ;; ---------------- outline ----------------
+   ;; Source of truth for the headline rainbow. Many non-org modes (info,
+   ;; help, occur, markdown via outline-minor-mode, etc.) inherit from
+   ;; outline-N, so defining it here gives them all the rainbow.
+   `(outline-1                        ((t (:foreground ,rb1-fg :background ,rb1-bg :weight bold :overline nil))))
+   `(outline-2                        ((t (:foreground ,rb2-fg :background ,rb2-bg :weight bold))))
+   `(outline-3                        ((t (:foreground ,rb3-fg :background ,rb3-bg :weight bold))))
+   `(outline-4                        ((t (:foreground ,rb4-fg :background ,rb4-bg :weight bold))))
+   `(outline-5                        ((t (:foreground ,rb5-fg :background ,rb5-bg :weight bold))))
+   `(outline-6                        ((t (:foreground ,rb6-fg :background ,rb6-bg :weight bold))))
+   `(outline-7                        ((t (:foreground ,rb7-fg :background ,rb7-bg :weight bold))))
+   `(outline-8                        ((t (:foreground ,rb8-fg :background ,rb8-bg :weight bold))))
 
+   ;; ---------------- org mode ----------------
+   ;; org-level-N does NOT auto-inherit outline-N — org defines its own
+   ;; faces. Inherit explicitly so both stay in sync with the rainbow above.
+   `(org-level-1                      ((t (:inherit outline-1))))
+   `(org-level-2                      ((t (:inherit outline-2))))
+   `(org-level-3                      ((t (:inherit outline-3))))
+   `(org-level-4                      ((t (:inherit outline-4))))
+   `(org-level-5                      ((t (:inherit outline-5))))
+   `(org-level-6                      ((t (:inherit outline-6))))
+   `(org-level-7                      ((t (:inherit outline-7))))
+   `(org-level-8                      ((t (:inherit outline-8))))
+
+   `(org-hide                         ((t (:foreground ,bg))))           ; hide leading stars / indentation chars
+   `(org-indent                       ((t (:inherit org-hide))))
+   `(org-ellipsis                     ((t (:foreground ,comment :underline nil))))
+   `(org-column                       ((t (:background ,bg-highlight))))
+   `(org-column-title                 ((t (:background ,bg-highlight :weight bold :underline t))))
    `(org-headline-done                ((t (:foreground ,comment))))
+   `(org-headline-todo                ((t (:foreground ,red :weight bold))))
    `(org-todo                         ((t (:foreground ,red :weight bold))))
    `(org-done                         ((t (:foreground ,green1 :weight bold))))
    `(org-priority                     ((t (:foreground ,yellow))))
@@ -253,9 +277,11 @@ Port of folke/tokyonight.nvim (moon palette).")
    `(org-scheduled-previously         ((t (:foreground ,orange))))
    `(org-upcoming-deadline            ((t (:foreground ,orange))))
    `(org-upcoming-distant-deadline    ((t (:foreground ,magenta))))
+   `(org-imminent-deadline            ((t (:foreground ,red :weight bold))))
    `(org-warning                      ((t (:foreground ,warning :weight bold))))
    `(org-document-title               ((t (:foreground ,blue :weight bold :height 1.2))))
    `(org-document-info                ((t (:foreground ,blue1))))
+   `(org-document-info-keyword        ((t (:foreground ,comment))))
    `(org-link                         ((t (:foreground ,teal :underline t))))
    `(org-code                         ((t (:foreground ,blue :background ,terminal-black))))
    `(org-verbatim                     ((t (:foreground ,green :background ,terminal-black))))
@@ -265,12 +291,32 @@ Port of folke/tokyonight.nvim (moon palette).")
    `(org-quote                        ((t (:slant italic :foreground ,fg-dark))))
    `(org-meta-line                    ((t (:foreground ,comment))))
    `(org-special-keyword              ((t (:foreground ,magenta))))
+   `(org-drawer                       ((t (:foreground ,comment))))
+   `(org-property-value               ((t (:foreground ,fg-dark))))
    `(org-checkbox                     ((t (:foreground ,green1 :weight bold))))
    `(org-checkbox-statistics-done     ((t (:foreground ,green1))))
    `(org-checkbox-statistics-todo     ((t (:foreground ,blue))))
    `(org-table                        ((t (:foreground ,fg-dark))))
+   `(org-table-header                 ((t (:foreground ,fg-dark :weight bold))))
    `(org-formula                      ((t (:foreground ,orange))))
    `(org-footnote                     ((t (:foreground ,magenta :underline t))))
+   `(org-target                       ((t (:underline t))))
+   `(org-time-grid                    ((t (:foreground ,dark5))))
+   `(org-latex-and-related            ((t (:foreground ,cyan))))
+   `(org-sexp-date                    ((t (:foreground ,cyan))))
+   `(org-mode-line-clock              ((t (:foreground ,fg-dark))))
+   `(org-mode-line-clock-overrun      ((t (:foreground ,red :weight bold))))
+   `(org-dispatcher-highlight         ((t (:foreground ,blue :weight bold))))
+   ;; agenda
+   `(org-agenda-date                  ((t (:foreground ,cyan))))
+   `(org-agenda-date-today            ((t (:foreground ,blue :weight bold :slant italic))))
+   `(org-agenda-date-weekend          ((t (:foreground ,comment))))
+   `(org-agenda-date-weekend-today    ((t (:foreground ,comment :weight bold))))
+   `(org-agenda-structure             ((t (:foreground ,magenta :weight bold))))
+   `(org-agenda-current-time          ((t (:foreground ,cyan))))
+   `(org-agenda-done                  ((t (:foreground ,green1))))
+   `(org-agenda-dimmed-todo-face      ((t (:foreground ,comment))))
+   `(org-agenda-clocking              ((t (:background ,bg-highlight :extend t))))
 
    ;; ---------------- markdown mode ----------------
    ;; headline rainbow — same per-level colors as org-level-N
