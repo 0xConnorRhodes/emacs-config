@@ -6,18 +6,24 @@
 ;;; headings for tokyonight-moon, etc.) without forking any base theme.
 ;;;
 ;;; Convention: an override theme for base theme FOO lives at
-;;;   themes/my-FOO-overrides-theme.el
+;;;   lisp/themes/my-FOO-overrides-theme.el
 ;;; and is loaded automatically when FOO is loaded via `load-theme'.
+;;; Shared helpers (color blending, rainbow spec generator) live in
+;;; lisp/themes/my-themes-common.el.
 
 ;;; Code:
 
 (require 'cl-lib)
 
 (defconst my/overrides-dir
-  (expand-file-name "themes" user-emacs-directory)
-  "Directory holding personal override themes (`my-<base>-overrides-theme').")
+  (expand-file-name "themes" (file-name-directory (locate-library "theme-setup")))
+  "Directory holding personal override themes and shared helpers.
+Siblings of this file: themes/my-FOO-overrides-theme.el plus
+themes/my-themes-common.el.")
 
-;; Make Emacs find override themes by name.
+;; Find override theme files by name (`load-theme') AND shared helpers
+;; by feature (`require').
+(add-to-list 'load-path my/overrides-dir)
 (add-to-list 'custom-theme-load-path my/overrides-dir)
 
 (defun my/--override-name-for (theme)
