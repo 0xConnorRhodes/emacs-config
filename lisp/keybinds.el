@@ -1,7 +1,7 @@
 ;;; keybinds.el --- Keybindings (mostly Meow) -*- lexical-binding: t; -*-
 
 ;; Tell the byte/native compiler about meow's functions and variables without
-;; requiring meow at compile time (it is installed by elpaca into a directory
+;; requiring meow at compile time (it is installed by package.el into a directory
 ;; that is not on `load-path' during batch compilation). The actual runtime
 ;; load is driven by the (use-package meow :demand t) form below.
 (declare-function meow-motion-define-key  "meow-helpers")
@@ -30,6 +30,7 @@
 (defvar meow-use-clipboard)
 (defvar meow-selection-command-fallback)
 (defvar meow-keypad-meta-prefix)
+(defvar meow-expand-exclude-mode-list)
 (defvar eldoc--doc-buffer)
 (defvar defining-kbd-macro)
 
@@ -360,6 +361,11 @@ Ends the current recording if one is in progress; otherwise starts one."
   (define-key key-translation-map (kbd "s-k") (kbd "<escape>")))
 
 (use-package meow
+  ;; Tracked via `:vc' (git master) rather than MELPA: the MELPA-released
+  ;; tarball and the `v1.5.0' tag both predate the `meow-motion-define-key'
+  ;; rename used throughout this file. `:branch "master"' overrides
+  ;; package-vc's default of checking out the version-tagged commit.
+  :vc (:url "https://github.com/meow-edit/meow" :branch "master" :rev :latest)
   :demand t
   :config
   ;; meow-save / meow-kill by default only touch the kill-ring:
@@ -383,6 +389,11 @@ Ends the current recording if one is in progress; otherwise starts one."
   (setq meow-keypad-meta-prefix ?k)
   (meow-setup)
   (meow-global-mode 1)
+  ;; Show the expand-selection number hints in org buffers too. Meow
+  ;; disables them in org/markdown by default because they misalign with
+  ;; variable-width fonts; we use a fixed-width font so they render fine.
+  (setq meow-expand-exclude-mode-list
+        (delq 'org-mode meow-expand-exclude-mode-list))
   ;; Text-object types for the ergonomic layout.  `angle' is registered with
   ;; the `pair' matcher so `< ... >' behaves like the bracket pairs.  The
   ;; char-thing-table assigns a home-row key to each thing type used by

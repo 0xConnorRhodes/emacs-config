@@ -16,7 +16,7 @@
 ;;; copying scrollback — starting a meow selection auto-freezes it via
 ;;; `ghostel-mark-activation-input-mode').
 
-;; Ghostel + meow are installed by elpaca at runtime; neither is on
+;; Ghostel + meow are installed by package.el at runtime; neither is on
 ;; `load-path' during batch compilation, so tell the byte compiler about
 ;; the symbols this file references.
 (declare-function ghostel               "ghostel")

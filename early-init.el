@@ -4,7 +4,7 @@
 ;;; Good for basic visual options so the GUI doesn't flicker from default
 ;;; to your options after opening.
 ;;;
-;;; Frame chrome and fallback theme — runs before elpaca or any package
+;;; Frame chrome and fallback theme — runs before package.el or any package
 ;;; loads, so the first frame appears correctly without a flash.
 
 ;; Frame chrome — disable before GUI appears
@@ -27,5 +27,5 @@
 (me/restore-frame-state)
 
 ;; Built-in fallback theme — switched to tokyonight-moon in init.el
-;; once elpaca has installed tokyonight-themes.
+;; once package-vc has installed tokyonight-themes.
 (load-theme 'modus-vivendi t)
