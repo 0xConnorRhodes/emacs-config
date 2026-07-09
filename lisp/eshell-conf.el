@@ -18,6 +18,7 @@
 ;; during batch compilation, so tell the byte compiler about the variable.
 (defvar meow-mode-state-list)
 (defvar eshell-visual-commands)
+(defvar eshell-destroy-buffer-when-process-dies)
 (declare-function ghostel-eshell-visual-command-mode "ghostel-eshell"
                   (&optional arg))
 
@@ -49,8 +50,15 @@
 ;; the `eshell' feature itself).  Doing the add at top level errors on a
 ;; void variable; `with-eval-after-load' fires reliably once em-term has
 ;; defined it.
+;;
+;; `eshell-destroy-buffer-when-process-dies' makes Ghostel's visual-command
+;; buffer close when the app quits instead of lingering on `[Process
+;; exited]'.  ghostel-eshell--exec-visual copies this value into the
+;; buffer-local `ghostel-kill-buffer-on-exit', and ghostel's exit sentinel
+;; then kills the buffer when it's non-nil.
 (with-eval-after-load 'em-term
-  (add-to-list 'eshell-visual-commands "opencode"))
+  (add-to-list 'eshell-visual-commands "opencode")
+  (setq eshell-destroy-buffer-when-process-dies t))
 
 ;; Machine-local PATH: this config is shared across machines via the forge
 ;; repo, but only `mac.lan' has Homebrew at /opt/homebrew/bin.  Eshell
