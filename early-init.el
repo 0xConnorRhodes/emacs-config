@@ -26,9 +26,9 @@
 (require 'frame-setup)
 (me/restore-frame-state)
 
-;; Custom tokyonight-moon theme — lives in configs/emacs/themes/ (symlinked
-;; into ~/.emacs.d/themes/). Self-contained, no external deps, so safe to
-;; load here before any package machinery is up.
+;; Custom override themes live in configs/emacs/themes/ (symlinked into
+;; ~/.emacs.d/themes/). Registered here so `load-theme' can find them by
+;; name; the matching logic lives in lisp/theme-setup.el. The base theme
+;; itself is loaded in init.el after package machinery is up.
 (add-to-list 'custom-theme-load-path
              (expand-file-name "themes" user-emacs-directory))
-(load-theme 'tokyonight-moon t)
