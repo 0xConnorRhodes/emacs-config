@@ -1,0 +1,5 @@
+# Eshell aliases — tracked config, read by eshell on startup.
+# Format:  alias NAME DEFINITION   ($* forwards all args)
+# Note: the `alias` command rewrites this whole file, so eshell may drop
+# these comments if you define an alias interactively.
+alias oc opencode $*

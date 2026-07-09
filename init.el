@@ -49,7 +49,7 @@
 (require 'keybinds)
 (require 'meow-tutor-ergo)
 (require 'terminal)
-(require 'eshell-setup)
+(require 'eshell-conf)
 
 ;;; --- reload config -------------------------------------------------------
 ;; Force-reloads init.el plus every lisp/ module so edits anywhere in the
@@ -64,7 +64,7 @@
   "Reload init.el and the forge emacs config modules from lisp/."
   (interactive)
   (load-file (expand-file-name "init.el" user-emacs-directory))
-  (dolist (file '("files-setup" "windows-setup" "org-setup" "keybinds" "meow-tutor-ergo" "terminal" "eshell-setup"))
+  (dolist (file '("files-setup" "windows-setup" "org-setup" "keybinds" "meow-tutor-ergo" "terminal" "eshell-conf"))
     (load-file (expand-file-name (concat "lisp/" file ".el")
                                  user-emacs-directory)))
   (message "Forge config reloaded."))
