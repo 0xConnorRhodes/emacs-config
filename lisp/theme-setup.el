@@ -1,0 +1,69 @@
+;;; theme-setup.el --- per-theme overrides dispatcher -*- lexical-binding: t; -*-
+;;;
+;;; Auto-loads a personal override theme on top of whatever base theme is
+;;; enabled, and auto-disables overrides that don't match. Lets you keep a
+;;; collection of per-theme customizations (the rainbow org/markdown
+;;; headings for tokyonight-moon, etc.) without forking any base theme.
+;;;
+;;; Convention: an override theme for base theme FOO lives at
+;;;   themes/my-FOO-overrides-theme.el
+;;; and is loaded automatically when FOO is loaded via `load-theme'.
+
+;;; Code:
+
+(require 'cl-lib)
+
+(defconst my/overrides-dir
+  (expand-file-name "themes" user-emacs-directory)
+  "Directory holding personal override themes (`my-<base>-overrides-theme').")
+
+;; Make Emacs find override themes by name.
+(add-to-list 'custom-theme-load-path my/overrides-dir)
+
+(defun my/--override-name-for (theme)
+  "Return the override theme symbol for THEME, or nil if none exists.
+Override is named `my-<THEME>-overrides' and must be discoverable via
+`custom-available-themes'."
+  (let ((override (intern (format "my-%s-overrides" theme))))
+    (and (memq override (custom-available-themes))
+         override)))
+
+(defun my/--override-p (theme)
+  "Return non-nil if THEME is one of our override themes."
+  (let ((name (symbol-name theme)))
+    (and (string-prefix-p "my-" name)
+         (string-suffix-p "-overrides" name))))
+
+(defun my/load-theme-with-overrides (orig-fn theme &optional no-confirm no-enable &rest _args)
+  "Advice around `load-theme' that auto-enables matching override themes.
+When the user loads THEME, any currently-enabled override themes that
+don't match THEME are disabled first; then a matching override
+(`my-THEME-overrides') is loaded if it exists.
+
+The override load is deferred via `run-at-time' because `load-theme'
+(a C subr) refuses to locate a new theme file when called recursively
+from inside another `load-theme' call — presumably a recursion guard
+in the C implementation. Errors inside the deferred load are caught
+so a broken override never breaks the base."
+  ;; Disable any non-matching override themes that are currently enabled.
+  (dolist (enabled custom-enabled-themes)
+    (when (and (my/--override-p enabled)
+               (not (eq enabled (my/--override-name-for theme))))
+      (disable-theme enabled)))
+  ;; Load the requested base theme.
+  (prog1 (funcall orig-fn theme no-confirm no-enable)
+    ;; Load matching override if one exists. Defer to escape the current
+    ;; `load-theme' C stack frame.
+    (when-let ((override (my/--override-name-for theme)))
+      (run-at-time
+       0 nil
+       (lambda ()
+         (condition-case err
+             (load-theme override t)
+           (error
+            (message "theme-setup: override %s failed: %s" override err))))))))
+
+(advice-add 'load-theme :around #'my/load-theme-with-overrides)
+
+(provide 'theme-setup)
+;;; theme-setup.el ends here

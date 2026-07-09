@@ -29,6 +29,22 @@
      (show-paren-mode 1)
      (electric-pair-mode 1))))
 
+;;; --- theme ---------------------------------------------------------------
+;; Per-theme override dispatcher — must load before any `load-theme' call
+;; so the :around advice is in place. Looks for matching
+;; `my-<theme>-overrides' in themes/ and auto-enables/disables as the user
+;; switches base themes.
+(require 'theme-setup)
+
+;; tokyonight-themes (xuchengpeng) — base theme. Not on MELPA, so install
+;; from GitHub via package-vc. Loading it triggers theme-setup's advice,
+;; which auto-loads my-tokyonight-moon-overrides on top.
+(use-package tokyonight-themes
+  :vc (:url "https://github.com/xuchengpeng/tokyonight-themes")
+  :demand t
+  :config
+  (load-theme 'tokyonight-moon t))
+
 ;;; --- files ---------------------------------------------------------------
 (use-package recentf
   :ensure nil
