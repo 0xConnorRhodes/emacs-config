@@ -1,13 +1,15 @@
-;;; terminal.el --- terminal emulator: ghostel as default -*- lexical-binding: t; -*-
+;;; terminal.el --- ghostel setup + eshell-as-default launcher -*- lexical-binding: t; -*-
 ;;;
 ;;; Ghostel is a terminal emulator for Emacs powered by libghostty-vt
 ;;; (the VT engine behind the Ghostty terminal). The native module
 ;;; auto-downloads on first use, so no toolchain or build step is needed
 ;;; (Emacs 28.1+ with dynamic module support required).
 ;;;
-;;; Here ghostel is made the *default* terminal: the built-in `ansi-term'
-;;; and `term' entry points are aliased to open a Ghostel buffer, and
-;;; `SPC t' opens one from anywhere.
+;;; Eshell is the primary shell: `SPC t' opens it from anywhere, and the
+;;; built-in `ansi-term' / `term' entry points are aliased to it too.
+;;; Ghostel is reserved for full-screen TUI apps that misbehave in eshell
+;;; — `ghostel-eshell-visual-command-mode' (enabled in eshell-conf.el)
+;;; routes those to a fresh Ghostel buffer automatically.
 ;;;
 ;;; Ghostel's input modes are synced to meow states (mirrors the
 ;;; meow--setup-eat-eshell shim in meow-shims.el): meow insert →
@@ -73,16 +75,18 @@ Modeled on the meow--setup-eat-eshell shim in meow-shims.el."
   ;; base map so it is inherited by every input mode that parents it.
   (define-key ghostel-mode-map (kbd "C-;") #'ghostel-clear))
 
-;;; --- make ghostel the default terminal ------------------------------------
-;; `ansi-term' / `term' both prompt for a program by default; Ghostel picks
-;; the shell from $SHELL on its own, so a zero-arg wrapper is enough.
-;; Aliasing (rather than key remapping) means `M-x ansi-term' / `M-x term'
-;; also open Ghostel, not just keys bound to them.
-(defalias 'ansi-term #'me/terminal)
-(defalias 'term       #'me/terminal)
+;;; --- make eshell the default terminal ------------------------------------
+;; `ansi-term' / `term' both prompt for a program by default; Eshell is
+;; the desired default shell, so alias them straight to it.  Aliasing
+;; (rather than key remapping) means `M-x ansi-term' / `M-x term' also
+;; open Eshell, not just keys bound to them.
+(defalias 'ansi-term #'eshell)
+(defalias 'term       #'eshell)
 
-;; SPC t opens a terminal from anywhere, in any meow state.
+;; SPC t opens Eshell from anywhere, in any meow state.  A plain
+;; Ghostel shell is still available via `M-x me/terminal', and TUI apps
+;; are routed to Ghostel from Eshell (see eshell-conf.el).
 (with-eval-after-load 'meow
-  (meow-leader-define-key '("t" . me/terminal)))
+  (meow-leader-define-key '("t" . eshell)))
 
 (provide 'terminal)
