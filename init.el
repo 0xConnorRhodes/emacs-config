@@ -29,18 +29,6 @@
      (show-paren-mode 1)
      (electric-pair-mode 1))))
 
-;;; --- theme ---------------------------------------------------------------
-;; tokyonight-themes (xuchengpeng) — overrides the modus-vivendi fallback
-;; loaded in early-init.el. Not on MELPA, so install from GitHub via
-;; package-vc (`:vc' keyword) instead of the archive-based `:ensure'.
-;; `:demand t' loads the theme immediately so it applies on this run rather
-;; than after restart.
-(use-package tokyonight-themes
-  :vc (:url "https://github.com/xuchengpeng/tokyonight-themes")
-  :demand t
-  :config
-  (load-theme 'tokyonight-moon t))
-
 ;;; --- files ---------------------------------------------------------------
 (use-package recentf
   :ensure nil
