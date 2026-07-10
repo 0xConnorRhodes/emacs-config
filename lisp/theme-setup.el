@@ -44,13 +44,13 @@ Override is named `my-<THEME>-overrides' and must be discoverable via
   "Advice around `load-theme' that auto-enables matching override themes.
 When the user loads THEME, any currently-enabled override themes that
 don't match THEME are disabled first; then a matching override
-(`my-THEME-overrides') is loaded if it exists.
+(`my-THEME-overrides') is loaded on top synchronously.
 
-The override load is deferred via `run-at-time' because `load-theme'
-(a C subr) refuses to locate a new theme file when called recursively
-from inside another `load-theme' call — presumably a recursion guard
-in the C implementation. Errors inside the deferred load are caught
-so a broken override never breaks the base."
+The override load happens inside the base `load-theme' call — i.e. it
+re-enters this advice recursively — but `my/--override-name-for'
+returns nil for an override theme (its `my-my-FOO-overrides-overrides'
+form does not exist), so there is no infinite recursion. Errors in the
+override are caught so a broken override never breaks the base theme."
   ;; Disable any non-matching override themes that are currently enabled.
   (dolist (enabled custom-enabled-themes)
     (when (and (my/--override-p enabled)
@@ -58,16 +58,15 @@ so a broken override never breaks the base."
       (disable-theme enabled)))
   ;; Load the requested base theme.
   (prog1 (funcall orig-fn theme no-confirm no-enable)
-    ;; Load matching override if one exists. Defer to escape the current
-    ;; `load-theme' C stack frame.
+    ;; Load matching override on top, synchronously, so faces are correct
+    ;; before any buffer renders.  Previously this was deferred via
+    ;; `run-at-time', which failed to apply the override reliably during
+    ;; interactive startup (org headings kept the base theme's colors).
     (when-let ((override (my/--override-name-for theme)))
-      (run-at-time
-       0 nil
-       (lambda ()
-         (condition-case err
-             (load-theme override t)
-           (error
-            (message "theme-setup: override %s failed: %s" override err))))))))
+      (condition-case err
+          (load-theme override t)
+        (error
+         (message "theme-setup: override %s failed: %s" override err))))))
 
 (advice-add 'load-theme :around #'my/load-theme-with-overrides)
 
