@@ -7,14 +7,17 @@
 (defvar meow-normal-state-keymap)
 (defvar meow-insert-state-keymap)
 (defvar meow-motion-state-keymap)
+(defvar eshell-mode-map)
 
 ;;; --- directional window movement (windmove) -------------------------------
-;; Built-in `windmove' gives us windmove-{left,right,up,down}.
+;; Built-in `windmove' gives us windmove-{left,right,up,down}.  Wrap is
+;; disabled on purpose: pressing a direction at the frame edge should be a
+;; no-op, never jump focus to the opposite side of the layout.
 (use-package windmove
   :ensure nil
   :demand t
   :config
-  (setq windmove-wrap-around t))
+  (setq windmove-wrap-around nil))
 
 ;;; --- directional splits ---------------------------------------------------
 ;; `split-window' is the built-in primitive all splits ultimately call.
@@ -101,23 +104,52 @@ windows; the second restores the saved layout."
 ;; global minor-mode or `global-map' binding never gets reached. So we
 ;; install the bindings directly into each Meow state keymap.
 ;;
-;; Cmd+Opt+hjkl  →  directional split (and switch to the new window)
-;; C-hjkl        →  directional cursor move between windows
+;; Cmd+Opt+ijkl  →  directional split (and switch to the new window),
+;;                   same inverted-T as focus movement
+;;                   (i = up/above, k = down/below, j = left, l = right)
+;; C-ijkl        →  move focus between windows, ergonomic inverted-T
+;;                  (i = up, k = down, j = left, l = right).  Does NOT wrap:
+;;                  a direction with no window in that direction is a no-op.
 ;; Cmd+W         →  close split, else kill buffer
 ;; Cmd+E         →  zoom the active pane to fill the frame (toggle)
+
+;; `C-i' is, by default, the same event as `TAB' (both are char 9), and the
+;; physical Tab key arrives as `<tab>' which `function-key-map' translates to
+;; 9.  To bind `C-i' for window movement without clobbering Tab/indentation,
+;; translate the raw `C-i' event into its own symbol *before* that mapping,
+;; via `input-decode-map' (applied at read time; `function-key-map' runs
+;; later during lookup, so the Tab key is untouched).  The resulting event is
+;; the symbol `C-i', bound below with the vector `[C-i]'.
+(define-key input-decode-map [?\C-i] [C-i])
+
 (with-eval-after-load 'meow-keymap
   (dolist (map (list meow-normal-state-keymap
                      meow-insert-state-keymap
                      meow-motion-state-keymap))
-    (define-key map (kbd "s-M-h") #'me/split-left)
+    (define-key map (kbd "s-M-i") #'me/split-above)
+    (define-key map (kbd "s-M-k") #'me/split-below)
+    (define-key map (kbd "s-M-j") #'me/split-left)
     (define-key map (kbd "s-M-l") #'me/split-right)
-    (define-key map (kbd "s-M-k") #'me/split-above)
-    (define-key map (kbd "s-M-j") #'me/split-below)
-    (define-key map (kbd "C-h")   #'windmove-left)
-    (define-key map (kbd "C-j")   #'windmove-down)
-    (define-key map (kbd "C-k")   #'windmove-up)
+    (define-key map [C-i]         #'windmove-up)
+    (define-key map (kbd "C-k")   #'windmove-down)
+    (define-key map (kbd "C-j")   #'windmove-left)
     (define-key map (kbd "C-l")   #'windmove-right)
     (define-key map (kbd "s-w")   #'me/close-window-or-buffer)
     (define-key map (kbd "s-e")   #'me/toggle-zoom)))
+
+;;; --- eshell: keep window-movement keys working ----------------------------
+;; Eshell buffers run in meow insert state, whose keymap already carries the
+;; C-ijkl bindings above.  In practice some interactive eshell sessions don't
+;; see those bindings take effect (the prompt's input path can bypass meow's
+;; emulation keymap), so mirror the bindings directly in `eshell-mode-map' as
+;; a guarantee.  meow's higher-precedence keymap still wins when active, so
+;; this is a no-op fallback there.  `eshell-mode-map' is defined in the
+;; `esh-mode' feature (loaded when the first eshell buffer starts — *not* by
+;; the `eshell' feature itself), hence the `with-eval-after-load'.
+(with-eval-after-load 'esh-mode
+  (define-key eshell-mode-map [C-i]         #'windmove-up)
+  (define-key eshell-mode-map (kbd "C-k")   #'windmove-down)
+  (define-key eshell-mode-map (kbd "C-j")   #'windmove-left)
+  (define-key eshell-mode-map (kbd "C-l")   #'windmove-right))
 
 (provide 'windows-setup)
