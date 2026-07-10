@@ -18,14 +18,16 @@
 
 (let ((bg "#222436")
       ;; moon palette — keep in sync with lua/tokyonight/colors/moon.lua
-      (rainbow (list "#82aaff"   ; blue
+      (rainbow (list
                      "#ffc777"   ; yellow
                      "#c3e88d"   ; green
                      "#4fd6be"   ; teal
                      "#c099ff"   ; magenta
                      "#fca7ea"   ; purple
                      "#ff966c"   ; orange
-                     "#ff757f"))) ; red
+                     "#ff757f"   ; red
+                     "#82aaff"   ; blue
+                     ))) ; red
   (apply #'custom-theme-set-faces
          'my-tokyonight-moon-overrides
          (my/themes-rainbow-heading-specs bg rainbow)))
