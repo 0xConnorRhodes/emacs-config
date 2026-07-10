@@ -21,6 +21,7 @@
 (defvar eshell-destroy-buffer-when-process-dies)
 (declare-function ghostel-eshell-visual-command-mode "ghostel-eshell"
                   (&optional arg))
+(declare-function eshell/cd "eshell" (&optional arg))
 
 ;; Start new eshell buffers in meow insert (keys go to the prompt).
 ;; meow's own buffer init (`meow--enable') calls `meow--mode-get-state',
@@ -61,12 +62,79 @@
   (setq eshell-destroy-buffer-when-process-dies t))
 
 ;; Machine-local PATH: this config is shared across machines via the forge
-;; repo, but only `mac.lan' has Homebrew at /opt/homebrew/bin.  Eshell
-;; derives its command-search path from `exec-path' and the PATH env var,
-;; so update both — and only on this host.
-(when (string= (system-name) "mac.lan")
+;; repo.  Eshell derives its command-search path from `exec-path' and the
+;; PATH env var (unlike Ghostel, which runs a login shell that inherits
+;; /opt/homebrew/bin already), so on macOS we add Homebrew's prefix to
+;; both.  Gate on `system-type', not a hostname: any macOS host with
+;; Homebrew puts it at /opt/homebrew/bin (Apple Silicon) and needs this.
+(when (and (eq system-type 'darwin)
+           (file-directory-p "/opt/homebrew/bin"))
   (add-to-list 'exec-path "/opt/homebrew/bin")
   (setenv "PATH" (concat "/opt/homebrew/bin:" (getenv "PATH"))))
+
+;;; --- zoxide: frequency-ranked directory jumping -------------------------
+;; zoxide.el wraps the `zoxide' binary (installed via Homebrew on the
+;; traveller — see hosts/traveller/setup.py).  Two eshell commands mirror the
+;; zsh setup (`j' = jump, `ji' = interactive picker), and every cd silently
+;; records the new directory in a background process.  Installed via `:ensure'
+;; from MELPA; the eshell wiring uses `with-eval-after-load' + an explicit
+;; `require' rather than `use-package ... :after eshell :config', which never
+;; loads the package — see learnings/ghostel-eshell-visual-command-routing.md.
+(use-package zoxide
+  :ensure t)
+
+(defun my/zoxide-track-directory ()
+  "Record `default-directory' with `zoxide add' as a fire-and-forget process.
+
+`zoxide-add' (from zoxide.el) shells out synchronously and would block the
+prompt on every cd, so we call the binary directly via `start-process' with
+no output buffer — truly asynchronous and silent."
+  (when (and (executable-find "zoxide")
+             (file-directory-p default-directory))
+    (let ((proc (start-process "zoxide-add" nil "zoxide" "add"
+                               (expand-file-name default-directory))))
+      (set-process-sentinel proc #'ignore)
+      (set-process-query-on-exit-flag proc nil))))
+
+(defun eshell/j (&rest args)
+  "Jump to the highest-ranked directory matching ARGS via zoxide.
+
+Typing `j' at the eshell prompt calls this (eshell resolves `eshell/<cmd>'
+as the command <cmd>).  With ARGS, jump to zoxide's single best match;
+with none, jump to the overall highest-ranked directory."
+  (let* ((match
+          (if (null args)
+              ;; `--list' prints all entries best-first; take the top one.
+              (car (split-string
+                    (shell-command-to-string "zoxide query --list 2>/dev/null")
+                    "\n" t))
+            (string-trim
+             (shell-command-to-string
+              (format "zoxide query %s 2>/dev/null"
+                      (mapconcat #'shell-quote-argument args " ")))))))
+    (unless (or (null match) (string-empty-p match))
+      (eshell/cd match))))
+
+(defun eshell/ji (&optional query)
+  "Interactively pick a directory from zoxide's database and jump to it.
+
+fzf (used by `ji' in zsh) is a full-screen TUI and can't render inside
+eshell, so this prompts via Emacs' own `completing-read', which pairs
+with fido-vertical-mode for vertical fuzzy-style picking.  Candidates
+come straight from `zoxide query --list' — zoxide.el's `zoxide-open-with'
+was surfacing non-zoxide paths."
+  (let* ((candidates
+          (split-string
+           (shell-command-to-string "zoxide query --list 2>/dev/null")
+           "\n" t))
+         (dir (when candidates
+                (completing-read "zoxide: " candidates nil t query))))
+    (unless (or (null dir) (string-empty-p dir))
+      (eshell/cd dir))))
+
+(with-eval-after-load 'eshell
+  (require 'zoxide)
+  (add-hook 'eshell-directory-change-hook #'my/zoxide-track-directory))
 
 (provide 'eshell-conf)
 ;;; eshell-conf.el ends here

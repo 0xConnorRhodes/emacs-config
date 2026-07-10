@@ -23,6 +23,7 @@
 (declare-function meow-reverse            "meow-command")
 (declare-function meow-start-kmacro       "meow-command")
 (declare-function meow-end-kmacro         "meow-command")
+(declare-function meow-escape-or-normal-modal "meow-command")
 (declare-function eldoc-doc-buffer        "eldoc")
 ;; Dired/Dirvish ijkl motion helpers (defined in dired-setup.el, loaded first).
 (declare-function me/dired-enter          "dired-setup")
@@ -34,6 +35,7 @@
 (defvar meow-selection-command-fallback)
 (defvar meow-keypad-meta-prefix)
 (defvar meow-expand-exclude-mode-list)
+(defvar meow-insert-state-keymap)
 (defvar eldoc--doc-buffer)
 (defvar defining-kbd-macro)
 
@@ -53,12 +55,12 @@
   (interactive)
   (scroll-up-command (/ (window-body-height) 2)))
 
-;; Cmd+n opens the notes picker; Cmd+i / Cmd+k scroll half a page up / down
-;; (mirrors the ijkl movement keys). Cmd+, escapes to meow normal state —
-;; the key-translation is set at the bottom of `meow-setup'.
-(global-set-key (kbd "s-n") #'me/find-note)
+;; Cmd+m opens the notes picker; Cmd+i / Cmd+, scroll half a page up / down
+;; (mirrors the ijkl movement keys). Cmd+k is disabled in meow — see the
+;; direct state-keymap binding at the bottom of `meow-setup'.
+(global-set-key (kbd "s-m") #'me/find-note)
 (global-set-key (kbd "s-i") #'me/half-page-up)
-(global-set-key (kbd "s-k") #'me/half-page-down)
+(global-set-key (kbd "s-j") #'me/half-page-down)
 
 ;; Cmd+u / Cmd+o cycle to previous / next buffer.
 (global-set-key (kbd "s-u") #'previous-buffer)
@@ -380,7 +382,16 @@ Ends the current recording if one is in progress; otherwise starts one."
    '("[" . meow-beginning-of-thing)
    '("]" . meow-end-of-thing)
    '("g" . meow-cancel-selection))
-  (define-key key-translation-map (kbd "s-,") (kbd "<escape>")))
+   ;; `s-k' (Cmd-k) is bound to `kill-current-buffer' by the macOS NS port
+   ;; in the global map. Binding it in each meow state keymap (which lives
+   ;; in `emulation-mode-map-alists', higher precedence than the global
+   ;; map) claims the key first, so Cmd-k never kills the buffer. Point it
+   ;; at `meow-escape-or-normal-modal' — meow's own ESC dispatcher — so
+   ;; Cmd-k behaves exactly like ESC: exit insert/keypad/minibuffer to
+   ;; normal state (see learnings/meow-state-keymaps-swallow-unbound-keys.md).
+   (meow-normal-define-key '("s-k" . meow-escape-or-normal-modal))
+   (meow-motion-define-key '("s-k" . meow-escape-or-normal-modal))
+   (define-key meow-insert-state-keymap (kbd "s-k") #'meow-escape-or-normal-modal))
 
 (use-package meow
   ;; Tracked via `:vc' (git master) rather than MELPA: the MELPA-released
@@ -409,6 +420,14 @@ Ends the current recording if one is in progress; otherwise starts one."
           (meow-beacon-change   . meow-beacon-change-char)))
   ;; Use SPC k (not SPC m) as the Meta prefix in keypad state.
   (setq meow-keypad-meta-prefix ?k)
+  ;; Because `k' is the Meta prefix, `SPC k k' resolves to `M-k' and
+  ;; `SPC k x' to `M-x'.  Swap the two so that the natural double-tap
+  ;; `SPC k k' opens the command palette (execute-extended-command — all
+  ;; functions, vertically completed via fido-vertical-mode), while
+  ;; `SPC k x' kills a sentence.  execute-extended-command is still on
+  ;; `:' in normal state (see meow-setup).
+  (global-set-key (kbd "M-k") #'execute-extended-command)
+  (global-set-key (kbd "M-x") #'kill-sentence)
   (meow-setup)
   (meow-global-mode 1)
   ;; Show the expand-selection number hints in org buffers too. Meow

@@ -2,5 +2,10 @@
 # Format:  alias NAME DEFINITION   ($* forwards all args)
 # Note: the `alias` command rewrites this whole file, so eshell may drop
 # these comments if you define an alias interactively.
-alias oc opencode $*
+#
+# Do NOT add `alias opencode ...`: an alias named `opencode` shadows the
+# real binary and (with a bare `$*` expansion) makes `oc` resolve to
+# "(nil): command not found". `oc` below resolves to the `opencode`
+# binary, which eshell routes through Ghostel via eshell-visual-commands.
 alias d dired .
+alias oc opencode $*
