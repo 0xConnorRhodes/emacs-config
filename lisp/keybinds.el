@@ -24,6 +24,9 @@
 (declare-function meow-start-kmacro       "meow-command")
 (declare-function meow-end-kmacro         "meow-command")
 (declare-function eldoc-doc-buffer        "eldoc")
+;; Dired/Dirvish ijkl motion helpers (defined in dired-setup.el, loaded first).
+(declare-function me/dired-enter          "dired-setup")
+(declare-function me/dired-up             "dired-setup")
 (defvar meow-cheatsheet-layout)
 (defvar meow-cheatsheet-layout-qwerty)
 (defvar meow-char-thing-table)
@@ -40,8 +43,22 @@
   (let ((default-directory (expand-file-name "~/notes/")))
     (call-interactively #'find-file)))
 
-;; Cmd+, opens the notes picker from anywhere, in any mode.
-(global-set-key (kbd "s-,") #'me/find-note)
+(defun me/half-page-up ()
+  "Scroll up by half a window (vim-style C-u)."
+  (interactive)
+  (scroll-down-command (/ (window-body-height) 2)))
+
+(defun me/half-page-down ()
+  "Scroll down by half a window (vim-style C-d)."
+  (interactive)
+  (scroll-up-command (/ (window-body-height) 2)))
+
+;; Cmd+n opens the notes picker; Cmd+i / Cmd+k scroll half a page up / down
+;; (mirrors the ijkl movement keys). Cmd+, escapes to meow normal state —
+;; the key-translation is set at the bottom of `meow-setup'.
+(global-set-key (kbd "s-n") #'me/find-note)
+(global-set-key (kbd "s-i") #'me/half-page-up)
+(global-set-key (kbd "s-k") #'me/half-page-down)
 
 ;; Cmd+u / Cmd+o cycle to previous / next buffer.
 (global-set-key (kbd "s-u") #'previous-buffer)
@@ -345,11 +362,16 @@ Ends the current recording if one is in progress; otherwise starts one."
       '("e w" . eww))
 
   ;; Motion keys from https://joshblais.com/blog/meow-in-emacs/
+  ;; `l'/`j' dispatch through `me/dired-enter'/`me/dired-up' so the ijkl
+  ;; inverted-T acts yazi/ranger-style in Dired/Dirvish (l = descend/open,
+  ;; j = parent dir); in other motion-state modes they fall back to
+  ;; `meow-line'/`meow-left'.
   (meow-motion-define-key
    '("W" . meow-next-word)
    '("^" . back-to-indentation)
    '("L" . (lambda () (interactive) (meow-line 1) (meow-reverse)))
-   '("l" . meow-line)
+   '("l" . me/dired-enter)
+   '("j" . me/dired-up)
    '("M" . meow-mark-symbol)
    '("v" . meow-search)
    '("V" . meow-visit)
@@ -358,7 +380,7 @@ Ends the current recording if one is in progress; otherwise starts one."
    '("[" . meow-beginning-of-thing)
    '("]" . meow-end-of-thing)
    '("g" . meow-cancel-selection))
-  (define-key key-translation-map (kbd "s-k") (kbd "<escape>")))
+  (define-key key-translation-map (kbd "s-,") (kbd "<escape>")))
 
 (use-package meow
   ;; Tracked via `:vc' (git master) rather than MELPA: the MELPA-released

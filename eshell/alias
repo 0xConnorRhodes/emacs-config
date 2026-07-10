@@ -3,3 +3,4 @@
 # Note: the `alias` command rewrites this whole file, so eshell may drop
 # these comments if you define an alias interactively.
 alias oc opencode $*
+alias d dired .
