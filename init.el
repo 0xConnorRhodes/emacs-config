@@ -5,6 +5,7 @@
 
 ;;; --- modules -------------------------------------------------------------
 (add-to-list 'load-path (expand-file-name "lisp/" user-emacs-directory))
+(add-to-list 'load-path (expand-file-name "lisp/org/" user-emacs-directory))
 (require 'package-setup)
 
 ;;; --- core editor / UI defaults ------------------------------------------
@@ -81,8 +82,15 @@
   "Reload init.el and the forge emacs config modules from lisp/."
   (interactive)
   (load-file (expand-file-name "init.el" user-emacs-directory))
-  (dolist (file '("files-setup" "windows-setup" "org-setup" "dired-setup" "keybinds" "meow-tutor-ergo" "terminal" "eshell-conf"))
-    (load-file (expand-file-name (concat "lisp/" file ".el")
+  (dolist (file '(("files-setup" . "lisp/")
+                  ("windows-setup" . "lisp/")
+                  ("org-setup" . "lisp/org/")
+                  ("dired-setup" . "lisp/")
+                  ("keybinds" . "lisp/")
+                  ("meow-tutor-ergo" . "lisp/")
+                  ("terminal" . "lisp/")
+                  ("eshell-conf" . "lisp/")))
+    (load-file (expand-file-name (concat (cdr file) (car file) ".el")
                                  user-emacs-directory)))
   (message "Forge config reloaded."))
 (custom-set-variables

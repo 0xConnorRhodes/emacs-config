@@ -77,4 +77,35 @@ The note is saved as ~/notes/q/<yymmdd>-<hhmmss>.org, created empty."
       (with-temp-file path))
     (find-file path)))
 
+;;; --- Daily note ----------------------------------------------------------
+;; SPC m d opens today's daily note under ~/notes as an org file, adapted
+;; from the <leader>md shortcut in the nvim config. Re-opens the same file
+;; if pressed again the same day. A new daily note is seeded from the
+;; daily-note-template.org file that lives alongside this module; the
+;; template's section headings and starter bullets remain, leaving the
+;; content for the user to fill in. The {{date}} token in the template is
+;; replaced with today's full date.
+
+(defun me/daily-note ()
+  "Open today's daily note under ~/notes and visit it.
+The note is saved as ~/notes/dn_<yymmdd>.org. If the file does not yet
+exist it is created from the daily-note template (the section headings
+and one starter bullet per list, with no content filled in)."
+  (interactive)
+  (let* ((dir (expand-file-name "~/notes"))
+         (stamp (format-time-string "%y%m%d"))
+         (path (expand-file-name (concat "dn_" stamp ".org") dir))
+         (template (expand-file-name "lisp/org/daily-note-template.org"
+                                     user-emacs-directory)))
+    (make-directory dir t)
+    (unless (file-exists-p path)
+      (with-temp-buffer
+        (insert-file-contents template)
+        (let ((date (format-time-string "%Y-%m-%d %A")))
+          (goto-char (point-min))
+          (while (search-forward "{{date}}" nil t)
+            (replace-match date t t)))
+        (write-file path)))
+    (find-file path)))
+
 (provide 'org-setup)

@@ -358,9 +358,10 @@ Ends the current recording if one is in progress; otherwise starts one."
    '("b D" . bookmark-delete)
    '("RET" . bookmark-jump)
    '("o b" . browse-url-of-file)
-      '("C" . org-capture)
-      '("m t" . me/new-meeting-note)
-      '("m m" . me/new-quick-note)
+       '("C" . org-capture)
+       '("m t" . me/new-meeting-note)
+       '("m m" . me/new-quick-note)
+       '("m d" . me/daily-note)
       '("e w" . eww))
 
   ;; Motion keys from https://joshblais.com/blog/meow-in-emacs/
