@@ -31,6 +31,7 @@
 (defvar ghostel-mode-hook)
 (defvar ghostel-mode-map)
 (defvar ghostel-keymap-exceptions)
+(defvar ghostel-ignore-cursor-change)
 (defvar meow-insert-enter-hook)
 (defvar meow-insert-exit-hook)
 (defvar meow-mode-state-list)
@@ -78,6 +79,12 @@ Modeled on the meow--setup-eat-eshell shim in meow-shims.el."
   :ensure t                              ; on MELPA; native module auto-downloads
   :commands ghostel                      ; autoload on first use (light startup)
   :config
+  ;; Let meow own the cursor shape (bar in insert, box in normal).  Ghostel's
+  ;; render loop calls `ghostel--apply-cursor-style' on every redraw, which
+  ;; would clobber `cursor-type' with whatever DECSCUSR shape the TUI app
+  ;; requests (opencode always sends a block).  This defcustom makes that
+  ;; function a no-op so meow's state-driven cursor sticks.
+  (setq ghostel-ignore-cursor-change t)
   ;; Wire each new ghostel buffer: typing lives in meow insert / semi-char,
   ;; browsing scrollback in meow normal / emacs mode (read-only).  Starting
   ;; a meow selection auto-freezes the buffer via
