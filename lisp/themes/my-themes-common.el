@@ -36,9 +36,13 @@ Each level gets:
     `@markup.heading.N.markdown' spec in tokyonight.nvim's
     treesitter.lua)
 
-`org-level-N' inherits from `outline-N' so both stay in sync; markdown
-gets its own copy since `markdown-header-face-N' does not inherit
-outline by default.
+Every face — outline-N, org-level-N, markdown-header-face-N — gets the
+FULL spec directly (foreground, background, weight).  Do NOT use
+`:inherit' from outline-N for org-level-N: a base theme that sets
+`:foreground' directly on `org-level-N' (tokyonight does) wins over an
+inherited value, because an explicitly-set attribute always beats an
+inherited one.  Setting the attributes directly here lets the higher
+priority of this override theme take effect for every attribute.
 
 The return value is suitable for splicing into `custom-theme-set-faces'
 via `apply'."
@@ -49,10 +53,11 @@ via `apply'."
    for outline-sym = (intern (format "outline-%d" i))
    for org-sym     = (intern (format "org-level-%d" i))
    for md-sym      = (intern (format "markdown-header-face-%d" i))
+   for spec = `((t (:foreground ,color :background ,blended :weight bold)))
    append (list
-           `(,outline-sym ((t (:foreground ,color :background ,blended :weight bold))))
-           `(,org-sym     ((t (:inherit ,outline-sym))))
-           `(,md-sym      ((t (:foreground ,color :background ,blended :weight bold)))))))
+           `(,outline-sym ,spec)
+           `(,org-sym     ,spec)
+           `(,md-sym      ,spec))))
 
 (provide 'my-themes-common)
 ;;; my-themes-common.el ends here
