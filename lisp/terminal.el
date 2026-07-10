@@ -25,9 +25,12 @@
 (declare-function ghostel-clear         "ghostel")
 (declare-function ghostel-semi-char-mode "ghostel")
 (declare-function ghostel-emacs-mode     "ghostel")
+(declare-function ghostel-send-string    "ghostel")
+(declare-function ghostel--rebuild-semi-char-keymap "ghostel")
 (declare-function meow-leader-define-key "meow-helpers")
 (defvar ghostel-mode-hook)
 (defvar ghostel-mode-map)
+(defvar ghostel-keymap-exceptions)
 (defvar meow-insert-enter-hook)
 (defvar meow-insert-exit-hook)
 (defvar meow-mode-state-list)
@@ -45,6 +48,15 @@ independent terminal.  Passes the non-numeric prefix arg through to
 `ghostel', which is what forces a brand-new buffer."
   (interactive)
   (ghostel '(4)))
+
+(defun me/ghostel-send-escape ()
+  "Send a raw ESC (0x1B) to the terminal process in this ghostel buffer.
+opencode and other TUIs need a literal ESC to cancel/close menus, but
+in a ghostel buffer meow is in insert state so bare <escape> (and the
+equivalent C-[) is intercepted to exit insert instead of reaching the
+PTY.  This bypasses meow entirely."
+  (interactive)
+  (ghostel-send-string "\e"))
 
 (defun me/ghostel-meow-sync ()
   "Bind ghostel input modes to meow states in a ghostel buffer.
@@ -73,7 +85,23 @@ Modeled on the meow--setup-eat-eshell shim in meow-shims.el."
   (add-hook 'ghostel-mode-hook #'me/ghostel-meow-sync)
   ;; C-; clears the visible screen (preserves scrollback).  Bound on the
   ;; base map so it is inherited by every input mode that parents it.
-  (define-key ghostel-mode-map (kbd "C-;") #'ghostel-clear))
+  (define-key ghostel-mode-map (kbd "C-;") #'ghostel-clear)
+  ;; S-<escape> sends a raw ESC (0x1B) to the PTY.  Bare <escape> is
+  ;; swallowed by meow's insert state, so this is the way to cancel/close
+  ;; menus in TUIs like opencode.
+  ;;
+  ;; Ghostel's semi-char keymap (the active local map, a child of this
+  ;; map) would normally bind S-<escape> to `ghostel--send-event', which
+  ;; emits a Kitty CSI-u sequence (\e[27;3u) for a *modified* escape —
+  ;; TUIs ignore that and only react to a raw 0x1B.  Listing S-<escape>
+  ;; in `ghostel-keymap-exceptions' makes ghostel leave it unbound in the
+  ;; semi-char map so it falls through to this parent binding, where
+  ;; `me/ghostel-send-escape' sends a raw \e.  Rebuild the semi-char
+  ;; keymap so the exception takes effect now (the defcustom's :set would
+  ;; do this, but add-to-list does not).
+  (add-to-list 'ghostel-keymap-exceptions "S-<escape>")
+  (ghostel--rebuild-semi-char-keymap)
+  (define-key ghostel-mode-map (kbd "S-<escape>") #'me/ghostel-send-escape))
 
 ;;; --- make eshell the default terminal ------------------------------------
 ;; `ansi-term' / `term' both prompt for a program by default; Eshell is
