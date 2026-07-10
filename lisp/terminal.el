@@ -50,6 +50,15 @@ independent terminal.  Passes the non-numeric prefix arg through to
   (interactive)
   (ghostel '(4)))
 
+(defun me/eshell ()
+  "Open a fresh Eshell buffer in the selected window.
+Always creates a new session (never reuses an existing `*eshell*'
+buffer), so each call gives an independent shell.  Passes the
+non-numeric prefix arg through to `eshell', which makes it call
+`generate-new-buffer' instead of reusing the default `*eshell*'."
+  (interactive)
+  (eshell '(4)))
+
 (defun me/ghostel-send-escape ()
   "Send a raw ESC (0x1B) to the terminal process in this ghostel buffer.
 opencode and other TUIs need a literal ESC to cancel/close menus, but
@@ -118,10 +127,12 @@ Modeled on the meow--setup-eat-eshell shim in meow-shims.el."
 (defalias 'ansi-term #'eshell)
 (defalias 'term       #'eshell)
 
-;; SPC t opens Eshell from anywhere, in any meow state.  A plain
-;; Ghostel shell is still available via `M-x me/terminal', and TUI apps
-;; are routed to Ghostel from Eshell (see eshell-conf.el).
+;; SPC t opens a fresh Eshell from anywhere, in any meow state.  Bound
+;; to `me/eshell' (not plain `eshell') so each invocation starts a new
+;; session rather than hopping to an existing `*eshell*' buffer.  A
+;; plain Ghostel shell is still available via `M-x me/terminal', and
+;; TUI apps are routed to Ghostel from Eshell (see eshell-conf.el).
 (with-eval-after-load 'meow
-  (meow-leader-define-key '("t" . eshell)))
+  (meow-leader-define-key '("t" . me/eshell)))
 
 (provide 'terminal)
