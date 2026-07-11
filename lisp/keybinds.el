@@ -7,6 +7,7 @@
 (declare-function meow-motion-define-key  "meow-helpers")
 (declare-function meow-leader-define-key  "meow-helpers")
 (declare-function meow-normal-define-key  "meow-helpers")
+(declare-function meow-setup-indicator    "meow-helpers")
 (declare-function meow-global-mode        "meow-core")
 (declare-function meow-thing-register     "meow-thing")
 ;; Ergonomic helper commands (see issue #506) call into these meow
@@ -31,6 +32,7 @@
 (defvar meow-cheatsheet-layout)
 (defvar meow-cheatsheet-layout-qwerty)
 (defvar meow-char-thing-table)
+(defvar meow-replace-state-name-list)
 (defvar meow-use-clipboard)
 (defvar meow-selection-command-fallback)
 (defvar meow-keypad-meta-prefix)
@@ -431,6 +433,24 @@ Ends the current recording if one is in progress; otherwise starts one."
   (global-set-key (kbd "M-x") #'kill-sentence)
   (meow-setup)
   (meow-global-mode 1)
+  ;; Mode-line indicator: colored state tag at the far left of the mode-line.
+  ;; Uses the tokyonight-moon palette for each meow state's background.
+  (setq meow-replace-state-name-list
+        '((normal . "[N]")
+          (motion . "[M]")
+          (keypad . "[K]")
+          (insert . "[I]")
+          (beacon . "[B]")))
+  (dolist (spec '((meow-normal-indicator  . "#ffc777") ; yellow
+                  (meow-insert-indicator  . "#c3e88d") ; green
+                  (meow-motion-indicator  . "#82aaff") ; blue
+                  (meow-keypad-indicator  . "#c099ff") ; magenta
+                  (meow-beacon-indicator  . "#ff757f"))); red
+    (set-face-attribute (car spec) nil
+                        :background (cdr spec)
+                        :foreground "#222436"
+                        :weight 'bold))
+  (meow-setup-indicator)
   ;; Show the expand-selection number hints in org buffers too. Meow
   ;; disables them in org/markdown by default because they misalign with
   ;; variable-width fonts; we use a fixed-width font so they render fine.
