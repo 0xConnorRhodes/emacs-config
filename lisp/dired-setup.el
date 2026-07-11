@@ -143,11 +143,11 @@ needs no `--dired')."
   ;; Route every Dired entry point through a Dirvish session.
   (dirvish-override-dired-mode)
   :custom
-  ;; Yazi/ranger-style full-frame layout: PARENT | CURRENT | PREVIEW.
+  ;; Two-pane full-frame layout: CURRENT | PREVIEW.
   ;; Recipe is (DEPTH MAX-PARENT-WIDTH PREVIEW-WIDTH) as fractions of the
-  ;; frame; DEPTH=1 shows one parent-directory column so navigation is
-  ;; always in context.
-  (dirvish-default-layout '(1 0.12 0.42))
+  ;; frame; DEPTH=0 suppresses the parent-directory column for a simpler
+  ;; folder + file-preview workflow.
+  (dirvish-default-layout '(0 0 0.5))
   ;; `dirvish-quick-access' jump targets, keyed by a single letter.
   (dirvish-quick-access-entries
    '(("h" "~//"                    "Home")
