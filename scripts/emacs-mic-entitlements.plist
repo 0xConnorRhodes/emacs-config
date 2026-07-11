@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Entitlements applied when re-signing Emacs.app so macOS will allow its child
+  processes (the dictation helper) to access the microphone.
+
+  The critical key is `com.apple.security.device.audio-input`: under the
+  hardened runtime, mic access is HARD-BLOCKED without it (no prompt, just
+  silence). `disable-library-validation` is required so Emacs can still load its
+  bundled / Homebrew dylibs (which aren't signed by our self-signed identity).
+  The rest are precautionary escapes from hardened-runtime restrictions and do
+  no harm. See learnings/emacs-mic-hardened-runtime-entitlement.md.
+-->
+<plist version="1.0">
+<dict>
+  <key>com.apple.security.device.audio-input</key>
+  <true/>
+  <key>com.apple.security.device.camera</key>
+  <true/>
+  <key>com.apple.security.cs.disable-library-validation</key>
+  <true/>
+  <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+  <true/>
+  <key>com.apple.security.cs.allow-jit</key>
+  <true/>
+  <key>com.apple.security.cs.disable-executable-page-protection</key>
+  <true/>
+  <key>com.apple.security.automation.apple-events</key>
+  <true/>
+</dict>
+</plist>

@@ -74,6 +74,7 @@
 (require 'terminal)
 (require 'eshell-conf)
 (require 'dashboard)
+(require 'dictation)
 
 ;;; --- reload config -------------------------------------------------------
 ;; Force-reloads init.el plus every lisp/ module so edits anywhere in the
@@ -96,8 +97,9 @@
                   ("keybinds" . "lisp/")
                   ("meow-tutor-ergo" . "lisp/")
                    ("terminal" . "lisp/")
-                   ("eshell-conf" . "lisp/")
-                   ("dashboard" . "lisp/")))
+                    ("eshell-conf" . "lisp/")
+                    ("dashboard" . "lisp/")
+                    ("dictation" . "lisp/")))
     (load-file (expand-file-name (concat (cdr file) (car file) ".el")
                                  user-emacs-directory)))
   (message "Forge config reloaded."))
