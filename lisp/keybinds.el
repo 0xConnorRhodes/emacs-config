@@ -37,6 +37,8 @@
 (defvar meow-selection-command-fallback)
 (defvar meow-keypad-meta-prefix)
 (defvar meow-expand-exclude-mode-list)
+(defvar meow-normal-state-keymap)
+(defvar meow-motion-state-keymap)
 (defvar meow-insert-state-keymap)
 (defvar eldoc--doc-buffer)
 (defvar defining-kbd-macro)
@@ -67,6 +69,17 @@
 ;; Cmd+u / Cmd+o cycle to previous / next buffer.
 (global-set-key (kbd "s-u") #'previous-buffer)
 (global-set-key (kbd "s-o") #'next-buffer)
+
+;; Cmd+c / Cmd+x / Cmd+v = standard macOS copy / cut / paste.  These plain
+;; Emacs commands need an active region for copy/cut.  They are also installed
+;; into the meow state keymaps in `meow-setup' — a plain `global-set-key' is
+;; swallowed by meow's normal/keypad/beacon state keymaps (which use
+;; `suppress-keymap'), so without the state-keymap bindings Cmd+c/x/v would do
+;; nothing in normal state.  See
+;; learnings/meow-state-keymaps-swallow-unbound-keys.md.
+(global-set-key (kbd "s-c") #'kill-ring-save)
+(global-set-key (kbd "s-x") #'kill-region)
+(global-set-key (kbd "s-v") #'yank)
 
 (defun me/toggle-case-region (beg end)
   "Invert the case of the characters in the active region.
@@ -392,9 +405,21 @@ Ends the current recording if one is in progress; otherwise starts one."
    ;; at `meow-escape-or-normal-modal' — meow's own ESC dispatcher — so
    ;; Cmd-k behaves exactly like ESC: exit insert/keypad/minibuffer to
    ;; normal state (see learnings/meow-state-keymaps-swallow-unbound-keys.md).
-   (meow-normal-define-key '("s-k" . meow-escape-or-normal-modal))
-   (meow-motion-define-key '("s-k" . meow-escape-or-normal-modal))
-   (define-key meow-insert-state-keymap (kbd "s-k") #'meow-escape-or-normal-modal))
+    (meow-normal-define-key '("s-k" . meow-escape-or-normal-modal))
+    (meow-motion-define-key '("s-k" . meow-escape-or-normal-modal))
+    (define-key meow-insert-state-keymap (kbd "s-k") #'meow-escape-or-normal-modal)
+    ;; Cmd+c / Cmd+x / Cmd+v: install into every meow state keymap so they
+    ;; survive the `suppress-keymap' swallow in normal/keypad/beacon states
+    ;; (insert/motion are transparent, but binding there too is harmless and
+    ;; keeps behavior uniform).  These mirror the macOS convention and
+    ;; complement — do not replace — meow's own `c' (meow-save), `v'
+    ;; (meow-yank-dwim), etc.
+    (dolist (map (list meow-normal-state-keymap
+                       meow-motion-state-keymap
+                       meow-insert-state-keymap))
+      (define-key map (kbd "s-c") #'kill-ring-save)
+      (define-key map (kbd "s-x") #'kill-region)
+      (define-key map (kbd "s-v") #'yank)))
 
 (use-package meow
   ;; Tracked via `:vc' (git master) rather than MELPA: the MELPA-released
