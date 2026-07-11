@@ -10,7 +10,9 @@
 ;;;      same pattern as nvim's `WinNew' + `vim.schedule' autocmd.
 ;;;
 ;;; Single-key shortcuts (t/f/r/d/c/n) are bound in `enlight-mode-map'
-;;; by `enlight-menu'.  Meow is set to MOTION state for the buffer:
+;;; by `enlight-menu'.  Launching any item kills the dashboard buffer so
+;;; the target replaces it (no leftover *enlight* in the background).
+;;; Meow is set to MOTION state for the buffer:
 ;;; motion state has no `suppress-keymap', so keys not bound in the
 ;;; motion keymap (t, f, r, ...) fall through to the local map where
 ;;; the shortcuts live.  i/k move the cursor between items (bound
@@ -39,6 +41,21 @@
   (interactive)
   (switch-to-buffer (generate-new-buffer "untitled")))
 
+(defun me/dashboard--launch (fn)
+  "Run FN from the dashboard, then kill the originating dashboard buffer.
+A symbol FN is called interactively (so it can prompt for input); any
+other FN is called with no arguments.  The dashboard buffer that was
+current when this runs is killed once FN finishes, so the launched
+buffer replaces it rather than leaving it open in the background.  If FN
+aborts (e.g. the user cancels `find-file' with C-g) the dashboard buffer
+is left intact."
+  (let ((dash-buf (current-buffer)))
+    (if (symbolp fn)
+        (call-interactively fn)
+      (funcall fn))
+    (when (buffer-live-p dash-buf)
+      (kill-buffer dash-buf))))
+
 ;;; --- enlight configuration ------------------------------------------------
 (use-package enlight
   :ensure t                               ; on MELPA
@@ -49,16 +66,19 @@
   ;; Build content: ASCII header + single-key menu.  `enlight-menu'
   ;; binds each shortcut (e.g. "t") in `enlight-mode-map' via `keymap-set'
   ;; so pressing the key anywhere in the dashboard buffer runs the action.
+  ;; Each action is wrapped in `me/dashboard--launch' so the launched
+  ;; buffer REPLACES the dashboard buffer (killing it) instead of leaving
+  ;; it open in the background.
   (setopt enlight-content
           (concat me/dashboard-header "\n\n"
                   (enlight-menu
                    '(("Quick Actions"
-                      ("Terminal (eshell)"   me/eshell                 "t")
-                      ("Find File"           find-file                 "f")
-                      ("Recent Files"        recentf-open-files        "r")
-                      ("New Buffer"          me/dashboard-new-buffer   "n")
-                      ("Dired (home)"        (dired "~")               "d")
-                      ("Open Config"         (find-file user-init-file) "c"))))))
+                      ("Terminal (eshell)"   (me/dashboard--launch 'me/eshell)                          "t")
+                      ("Find File"           (me/dashboard--launch 'find-file)                          "f")
+                      ("Recent Files"        (me/dashboard--launch 'recentf-open-files)                 "r")
+                      ("New Buffer"          (me/dashboard--launch 'me/dashboard-new-buffer)            "n")
+                      ("Dired (home)"        (me/dashboard--launch (lambda () (dired "~")))             "d")
+                      ("Open Config"         (me/dashboard--launch (lambda () (find-file user-init-file))) "c"))))))
 
   ;; Show the dashboard on startup instead of *scratch*.
   (setopt initial-buffer-choice #'enlight)
