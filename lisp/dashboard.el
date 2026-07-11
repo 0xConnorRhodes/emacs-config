@@ -41,6 +41,16 @@
   (interactive)
   (switch-to-buffer (generate-new-buffer "untitled")))
 
+(defun me/initial-buffer-choice ()
+  "Return the dashboard buffer, or the current buffer when files were passed.
+When Emacs is launched with file arguments (e.g. `emacs -nw file.py'),
+returns the current buffer (the file) so it fills the frame alone,
+without a dashboard split."
+  (if (seq-some (lambda (a) (not (string-prefix-p "-" a)))
+                (cdr command-line-args))
+      (current-buffer)
+    (enlight)))
+
 (defun me/dashboard--launch (fn)
   "Run FN from the dashboard, then kill the originating dashboard buffer.
 A symbol FN is called interactively (so it can prompt for input); any
@@ -80,8 +90,9 @@ is left intact."
                       ("Dired (home)"        (me/dashboard--launch (lambda () (dired "~")))             "d")
                       ("Open Config"         (me/dashboard--launch (lambda () (find-file user-init-file))) "c"))))))
 
-  ;; Show the dashboard on startup instead of *scratch*.
-  (setopt initial-buffer-choice #'enlight)
+  ;; Show the dashboard on startup instead of *scratch*, but only when no
+  ;; file arguments were given (see `me/initial-buffer-choice').
+  (setopt initial-buffer-choice #'me/initial-buffer-choice)
 
   ;; Meow motion state — same pattern as dired / proced.  Motion state's
   ;; keymap has no `suppress-keymap', so unbound keys (t, f, r, ...) fall
@@ -113,17 +124,22 @@ new window so callers (e.g. `me/split-right') still receive it."
        (lambda ()
          (when (window-live-p new-win)
            (let ((buf (window-buffer new-win)))
-             (when (and
-                    ;; buffer shown in more than one window (bare :split),
-                    ;; or truly empty with no file (:new equivalent)
-                    (or (> (length (get-buffer-window-list buf nil t)) 1)
-                        (with-current-buffer buf
-                          (and (not buffer-file-name)
-                               (not (buffer-modified-p))
-                               (<= (buffer-size) 0))))
-                    ;; don't re-open an existing dashboard
-                    (not (eq (buffer-local-value 'major-mode buf)
-                             'enlight-mode)))
+           (when (and
+                     ;; buffer shown in more than one window (bare :split),
+                     ;; or truly empty with no file (:new equivalent)
+                     (or (> (length (get-buffer-window-list buf nil t)) 1)
+                         (with-current-buffer buf
+                           (and (not buffer-file-name)
+                                (not (buffer-modified-p))
+                                (<= (buffer-size) 0))))
+                     ;; don't re-open an existing dashboard
+                     (not (eq (buffer-local-value 'major-mode buf)
+                              'enlight-mode))
+                     ;; don't hijack purposeful empty buffers like
+                     ;; devsession prompt buffers (set up with a mode +
+                     ;; header-line, just no content yet)
+                     (not (string-prefix-p "*devsession-prompt:"
+                                           (buffer-name buf))))
                (set-window-buffer new-win (enlight))))))))
     new-win))
 
