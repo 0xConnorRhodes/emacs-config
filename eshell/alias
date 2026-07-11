@@ -8,4 +8,5 @@
 # "(nil): command not found". `oc` below resolves to the `opencode`
 # binary, which eshell routes through Ghostel via eshell-visual-commands.
 alias d dired .
+alias e find-file $1
 alias oc opencode $*
