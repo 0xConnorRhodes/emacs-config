@@ -10,3 +10,4 @@
 alias d dired .
 alias e find-file $1
 alias oc opencode $*
+alias gu git pull
