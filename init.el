@@ -76,6 +76,7 @@
 (require 'eshell-conf)
 (require 'dashboard)
 (require 'dictation)
+(require 'locked-mode)
 
 ;;; --- reload config -------------------------------------------------------
 ;; Force-reloads init.el plus every lisp/ module so edits anywhere in the
@@ -100,8 +101,9 @@
                     ("terminal" . "lisp/")
                      ("devsession" . "lisp/")
                      ("eshell-conf" . "lisp/")
-                    ("dashboard" . "lisp/")
-                    ("dictation" . "lisp/")))
+                     ("dashboard" . "lisp/")
+                     ("dictation" . "lisp/")
+                     ("locked-mode" . "lisp/")))
     (load-file (expand-file-name (concat (cdr file) (car file) ".el")
                                  user-emacs-directory)))
   (message "Forge config reloaded."))
