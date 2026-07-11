@@ -1,0 +1,362 @@
+;;; dictation.el --- Local speech-to-text via parakeet-mlx  -*- lexical-binding: t; -*-
+
+;; Local speech-to-text via parakeet-mlx.  Records from the mic, transcribes
+;; with parakeet-mlx, applies a curated set of word replacements, and inserts
+;; the result at point.
+;;
+;; Reuses the canonical mac_dictate pipeline (~/code/forge/apps/cli/mac_dictate)
+;; in editor mode (--out/--flag) — no Python is duplicated.  Crucially this runs
+;; mac_dictate's locked uv.lock, whose numpy<2.5 pin keeps sounddevice's audio
+;; buffers non-silent (a fresh resolve to numpy>=2.5 breaks the ABI and yields
+;; all-zero captures).  Only the orchestration layer (anchor tokens, async job
+;; tracking, insertion) lives here in elisp.
+;;
+;; Communication with python is purely file-based: emacs launches the helper,
+;; stops recording by creating a stop-flag file, and reads the final text from
+;; an output file when the process exits.
+;;
+;; UX:
+;;   s-d (toggle) — if idle, a `[✎:N]' anchor token is inserted at the cursor
+;;     and recording begins.  If recording, stop; the parakeet model transcribes
+;;     in the background and the result REPLACES the anchor when ready.
+;;   The anchor is plain buffer text, so you can move it (cut/paste/drag) and the
+;;   transcribed text lands wherever the anchor is when transcription finishes.
+;;   Delete it and that dictation falls back to the live cursor (with a warning).
+;;   Start a new dictation while a previous one transcribes — each is tracked by
+;;   its own anchor, so they don't collide.
+
+;;; Code:
+
+(require 'cl-lib)
+
+(defgroup me/dictation nil
+  "Local speech-to-text via parakeet-mlx."
+  :group 'convenience)
+
+(defcustom me/dictation-dir
+  (expand-file-name "~/code/forge/apps/cli/mac_dictate")
+  "Path to the mac_dictate project directory.
+The pipeline lives in mac_dictate (the canonical, locked-deps build); this
+module reuses it instead of a separate copy.  `uv run' is invoked from this
+directory so pyproject.toml + uv.lock are honoured — crucially the numpy<2.5
+pin that keeps sounddevice's audio buffers non-silent."
+  :type 'directory
+  :group 'me/dictation)
+
+(defcustom me/dictation-script
+  "transcribe.py"
+  "Name of the transcribe helper, relative to `me/dictation-dir'.
+mac_dictate's transcribe.py is run in editor mode (--out/--flag)."
+  :type 'string
+  :group 'me/dictation)
+
+(defcustom me/dictation-uv nil
+  "Path to the `uv' executable used to run the helper.
+nil means auto-detect (`executable-find' then known absolute locations)."
+  :type '(choice (file :tag "Path") (const :tag "Auto-detect" nil))
+  :group 'me/dictation)
+
+(defcustom me/dictation-cache-dir
+  (expand-file-name "emacs/parakeet-dictate"
+                    (or (getenv "XDG_CACHE_HOME") "~/.cache"))
+  "Directory for this module's scratch files (stop flags)."
+  :type 'directory
+  :group 'me/dictation)
+
+;; Anchor token: [✎:N] where N is the job's concurrent-slot number.  Numbers
+;; only grow while dictations overlap; when the active set drains the counter
+;; resets to 1, so a standalone dictation is always [✎:1].  Plain buffer text
+;; on purpose — the ✎: prefix makes a literal collision with prose/code
+;; effectively impossible.
+(defconst me/dictation--token-format "[✎:%d]")
+
+;; --- state -----------------------------------------------------------------
+
+(defvar me/dictation--jobs nil
+  "Alist of active dictation jobs.
+Each element is (ID . PLIST) where PLIST keys are:
+  :process  — the Emacs process object
+  :out      — output file path (final transcribed text)
+  :flag     — stop-flag file path
+  :token    — the anchor token inserted at record-start
+  :buffer   — buffer where the anchor was inserted
+  :anchor   — cursor position right after the anchor at record-start
+During recording, `me/dictation--recording' holds that job's ID; any
+number of jobs may be transcribing concurrently.")
+
+(defvar me/dictation--recording nil
+  "ID of the job currently recording, or nil.")
+
+(defvar me/dictation--seq 1
+  "Monotonic slot counter for job IDs.  Resets to 1 when all jobs drain.")
+
+(defvar me/dictation--status nil
+  "Current dictation status string shown in the mode line, or nil.")
+
+;; Show the status in the global mode line.  Guard against duplicates so the
+;; config can be reloaded without piling up entries.
+(unless (memq 'me/dictation--status global-mode-string)
+  (add-to-list 'global-mode-string 'me/dictation--status t))
+
+;; --- helpers --------------------------------------------------------------
+
+(defun me/dictation--find-uv ()
+  "Return the path to `uv', or nil if not found."
+  (or me/dictation-uv
+      (executable-find "uv")
+      (cl-find-if #'file-executable-p
+                  (list "~/.nix-profile/bin/uv"
+                        "/opt/homebrew/bin/uv"
+                        "/usr/local/bin/uv"))))
+
+(defun me/dictation--model-cached ()
+  "Non-nil if the parakeet-mlx model snapshot is cached locally.
+`from_pretrained' loads it each dictation; if it's missing, HuggingFace
+tries to download it and its hf_xet backend deadlocks (semaphore hang) on
+this repo — hanging the editor mid-dictation.  This mirrors the guard in
+parakeet-dictate.nvim so a missing model surfaces a clear error instead."
+  (let* ((cache (or (getenv "HUGGINGFACE_HUB_CACHE")
+                    (expand-file-name "hub"
+                                      (or (getenv "HF_HOME")
+                                          "~/.cache/huggingface"))))
+         (model (expand-file-name "models--mlx-community--parakeet-tdt-0.6b-v3" cache))
+         (snapshots (expand-file-name "snapshots" model)))
+    (and (file-directory-p snapshots)
+         (catch 'found
+           (dolist (snap (directory-files snapshots t "\\`[^.]"))
+             (when (directory-files snap t "\\.safetensors\\'")
+               (throw 'found t)))
+           nil))))
+
+(defun me/dictation--set-status (str)
+  "Set the mode-line status to STR (nil to clear) and refresh."
+  (setq me/dictation--status str)
+  (force-mode-line-update t))
+
+;; A buffer that can hold an anchor: writable, not internal, not the minibuffer.
+(defun me/dictation--anchorable-buffer-p (buf)
+  "Return non-nil if BUF can hold a dictation anchor."
+  (and (buffer-live-p buf)
+       (buffer-name buf)
+       (not (string-prefix-p " " (buffer-name buf)))
+       (not (minibufferp buf))
+       (not (buffer-local-value 'buffer-read-only buf))))
+
+(defun me/dictation--insert-placeholder (token)
+  "Insert TOKEN at point in the current buffer; return non-nil on success."
+  (when (me/dictation--anchorable-buffer-p (current-buffer))
+    (let ((inhibit-read-only t))
+      (insert token)
+      t)))
+
+(defun me/dictation--writable-buffer-p (buf)
+  "Return non-nil if BUF is live, non-internal, and not read-only."
+  (and (buffer-live-p buf)
+       (buffer-name buf)
+       (not (string-prefix-p " " (buffer-name buf)))
+       (not (buffer-local-value 'buffer-read-only buf))))
+
+(defun me/dictation--replace-placeholder (token text anchor-buf anchor-pos)
+  "Replace the first occurrence of TOKEN with TEXT across writable buffers.
+Returns non-nil if the token was found and replaced.  If the cursor is
+still at ANCHOR-POS in ANCHOR-BUF (i.e. the user didn't move it after
+record-start), advance it to the end of the inserted text so typing can
+continue naturally."
+  (let ((at-anchor (and (buffer-live-p anchor-buf)
+                        (eq (with-current-buffer anchor-buf (point))
+                            anchor-pos)))
+        (inhibit-read-only t)
+        found-buf insert-end)
+    (catch 'done
+      (dolist (buf (buffer-list))
+        (when (me/dictation--writable-buffer-p buf)
+          (with-current-buffer buf
+            (save-excursion
+              (save-restriction
+                (widen)
+                (goto-char (point-min))
+                (when (search-forward token nil t)
+                  (let ((beg (match-beginning 0)))
+                    (delete-region beg (point))
+                    (goto-char beg)
+                    (insert text)
+                    (setq found-buf buf
+                          insert-end (point))
+                    (throw 'done t))))))))
+    (when (and at-anchor found-buf (eq found-buf anchor-buf))
+      (with-current-buffer anchor-buf
+        (goto-char insert-end)
+        (when (eolp) (insert " "))))
+    found-buf)))
+
+(defun me/dictation--remove-placeholder (token)
+  "Delete TOKEN from the first writable buffer that contains it."
+  (let ((inhibit-read-only t))
+    (catch 'done
+      (dolist (buf (buffer-list))
+        (when (me/dictation--writable-buffer-p buf)
+          (with-current-buffer buf
+            (save-excursion
+              (save-restriction
+                (widen)
+                (goto-char (point-min))
+                (when (search-forward token nil t)
+                  (delete-region (match-beginning 0) (point))
+                  (throw 'done t))))))))))
+
+(defun me/dictation--last-rms ()
+  "Return the most recent `captured audio rms' from the log as a float, or nil.
+mac_dictate logs to /tmp/mac_dictate.log."
+  (let ((logf "/tmp/mac_dictate.log"))
+    (when (file-exists-p logf)
+      (with-temp-buffer
+        (insert-file-contents logf)
+        (goto-char (point-max))
+        (when (re-search-backward "captured audio rms=\\([0-9.]+\\)" nil t)
+          (string-to-number (match-string 1)))))))
+
+(defun me/dictation--insert-at-cursor (text)
+  "Insert TEXT at the cursor of the current writable buffer, else warn."
+  (if (me/dictation--writable-buffer-p (current-buffer))
+      (let ((inhibit-read-only t))
+        (insert text))
+    (message "dictation: no writable buffer to insert into; text: %s" text)))
+
+;; --- start / stop ----------------------------------------------------------
+
+(defun me/dictation--start ()
+  "Begin a dictation recording."
+  (let ((uv (me/dictation--find-uv))
+        (script (expand-file-name me/dictation-script me/dictation-dir)))
+    (unless uv
+      (user-error "dictation: `uv' not found on PATH"))
+    (unless (file-exists-p script)
+      (user-error "dictation: transcribe.py not found at %s" script))
+    (unless (me/dictation--model-cached)
+      (user-error "dictation: parakeet model not cached (~3.7GB). \
+Run `rebuild' on traveller to fetch it, then retry"))
+    (let* ((buf (current-buffer))
+           (id me/dictation--seq)
+           (token (format me/dictation--token-format id)))
+      (unless (me/dictation--insert-placeholder token)
+        (user-error "dictation: can't insert an anchor in this buffer"))
+      (let* ((anchor (point))
+             (out (make-temp-file "dictation-"))
+             (flag (expand-file-name (format "stop_%d" id) me/dictation-cache-dir))
+             ;; Editor mode: mac_dictate writes the transcribed text to OUT and
+             ;; stops recording when FLAG is created.  Run from me/dictation-dir
+             ;; so `uv run' uses pyproject.toml + uv.lock (locked deps, incl. the
+             ;; numpy<2.5 pin).  Device toggling + word replacements are owned by
+             ;; mac_dictate's config, not passed here.
+             (args (list uv "run" "python" script
+                         "--out" out "--flag" flag))
+             ;; `make-process' inherits `default-directory', so bind it to the
+             ;; project dir for the duration of the launch.
+             (default-directory me/dictation-dir))
+        (make-directory me/dictation-cache-dir t)
+        (when (file-exists-p flag) (delete-file flag))
+        (let ((proc (make-process
+                     :name (format "parakeet-dictation-%d" id)
+                     :command args
+                     :noquery t
+                     :sentinel (lambda (p _e) (me/dictation--sentinel p id)))))
+          (set-process-query-on-exit-flag proc nil)
+          (setq me/dictation--jobs
+                (cons (list id :process proc :out out :flag flag
+                            :token token :buffer buf :anchor anchor)
+                      me/dictation--jobs)
+                me/dictation--seq (1+ me/dictation--seq)
+                me/dictation--recording id)
+          (me/dictation--set-status "🎙")
+          (message "dictation: recording… press %s to stop"
+                   (key-description
+                    (car (where-is-internal #'me/dictation-toggle)))))))))
+
+(defun me/dictation--stop ()
+  "Stop the active recording; python transcribes and the sentinel inserts."
+  (let ((job (assq me/dictation--recording me/dictation--jobs)))
+    (setq me/dictation--recording nil)
+    (when job
+      (make-directory me/dictation-cache-dir t)
+      ;; Creating the flag file ends python's recording loop; the process then
+      ;; transcribes and exits, firing `me/dictation--sentinel'.
+      (with-temp-file (plist-get (cdr job) :flag))
+      (me/dictation--set-status "✨")
+      (message "dictation: transcribing…"))))
+
+(defun me/dictation--sentinel (process id)
+  "Process sentinel for dictation job ID.
+Reads the transcribed text from the output file, replaces the job's
+anchor token with it, and cleans up scratch files."
+  (let* ((job (assq id me/dictation--jobs))
+         (plist (cdr job))
+         (token (plist-get plist :token))
+         (buf (plist-get plist :buffer))
+         (anchor (plist-get plist :anchor))
+         (out (plist-get plist :out))
+         (flag (plist-get plist :flag))
+         (code (process-exit-status process))
+         (text (and (file-exists-p out)
+                    (with-temp-buffer
+                      (insert-file-contents out)
+                      (buffer-string)))))
+    ;; Best-effort cleanup of this job's scratch files.
+    (ignore-errors (delete-file out))
+    (ignore-errors (delete-file (concat out ".wav")))
+    (ignore-errors (delete-file flag))
+    (when (buffer-live-p (process-buffer process))
+      (kill-buffer (process-buffer process)))
+    (setq me/dictation--jobs (assq-delete-all id me/dictation--jobs))
+    (unless me/dictation--jobs
+      (setq me/dictation--seq 1)
+      (me/dictation--set-status nil))
+    (cond
+     ;; Exit code 3 (reserved by transcribe.py): the captured audio was
+     ;; below the speech threshold.  Distinguish by the actual RMS:
+     ;;   * exactly 0.0  -> the device produced no audio at all (dead device /
+     ;;     ABI break).  With mac_dictate's locked deps this is rare.
+     ;;   * small > 0    -> quiet room / didn't speak loudly enough / mic muted.
+     ;;     This is the normal "nothing to transcribe" case, not a failure.
+     ((= code 3)
+      (when token (me/dictation--remove-placeholder token))
+      (let ((rms (me/dictation--last-rms)))
+        (if (and rms (< rms 1e-6))
+            (message "dictation: mic captured NO audio (rms=0.0) — the input \
+device produced nothing. Check the mic / input device is connected.")
+          (message "dictation: audio was too quiet to transcribe (rms=%S) — \
+speak louder or move closer to the mic, then try again." rms))))
+     ((or (/= code 0) (null text))
+      (when token (me/dictation--remove-placeholder token))
+      (message "dictation: transcription failed (code %d)" code))
+     ((string-empty-p text)
+      (when token (me/dictation--remove-placeholder token))
+      (message "dictation: no transcription returned"))
+     ;; Replace the anchor token with the text.  If the token was deleted /
+     ;; moved somewhere unsearchable, fall back to the live cursor so the text
+     ;; isn't lost.
+     ((and token (me/dictation--replace-placeholder token text buf anchor))
+      (message "dictation: inserted"))
+     (t
+      (me/dictation--insert-at-cursor text)
+      (message "dictation: anchor not found, inserted at cursor")))))
+
+;;;###autoload
+(defun me/dictation-toggle ()
+  "Toggle parakeet dictation.
+If idle, insert a `[✎:N]' anchor at the cursor and start recording.
+If recording, stop and transcribe (the result replaces the anchor when
+ready)."
+  (interactive)
+  (if me/dictation--recording
+      (me/dictation--stop)
+    (me/dictation--start)))
+
+;; --- key binding -----------------------------------------------------------
+;; `s-d' (Cmd-D for Dictate).  Works in any meow state: meow's state keymaps
+;; only shadow keys they define explicitly, and `s-d' isn't among them, so it
+;; falls through to this global binding.  (nvim uses Cmd-O, but emacs uses
+;; s-o for `next-buffer'.)
+(global-set-key (kbd "s-d") #'me/dictation-toggle)
+
+(provide 'dictation)
+;;; dictation.el ends here
