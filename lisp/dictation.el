@@ -24,10 +24,16 @@
 ;;   Delete it and that dictation falls back to the live cursor (with a warning).
 ;;   Start a new dictation while a previous one transcribes — each is tracked by
 ;;   its own anchor, so they don't collide.
+;;
+;;   In a ghostel terminal buffer an anchor can't be used (the PTY owns the
+;;   buffer text), so dictation runs without one: when transcription finishes
+;;   the result is typed into the terminal via `ghostel-send-string'.
 
 ;;; Code:
 
 (require 'cl-lib)
+
+(declare-function ghostel-send-string "ghostel")
 
 (defgroup me/dictation nil
   "Local speech-to-text via parakeet-mlx."
@@ -142,6 +148,16 @@ parakeet-dictate.nvim so a missing model surfaces a clear error instead."
        (not (minibufferp buf))
        (not (buffer-local-value 'buffer-read-only buf))))
 
+;; A ghostel terminal buffer can't hold an anchor — its text is owned by the
+;; PTY process — so dictation works there *without* an anchor: the sentinel
+;; types the result into the terminal via `ghostel-send-string'.  Using
+;; `derived-mode-p' (not `eq') so derived terminal modes work too.
+(defun me/dictation--ghostel-buffer-p (buf)
+  "Return non-nil if BUF is a ghostel terminal buffer."
+  (and (buffer-live-p buf)
+       (with-current-buffer buf
+         (derived-mode-p 'ghostel-mode))))
+
 (defun me/dictation--insert-placeholder (token)
   "Insert TOKEN at point in the current buffer; return non-nil on success."
   (when (me/dictation--anchorable-buffer-p (current-buffer))
@@ -237,8 +253,10 @@ mac_dictate logs to /tmp/mac_dictate.log."
 Run `rebuild' on traveller to fetch it, then retry"))
     (let* ((buf (current-buffer))
            (id me/dictation--seq)
-           (token (format me/dictation--token-format id)))
-      (unless (me/dictation--insert-placeholder token)
+           (ghostel (me/dictation--ghostel-buffer-p buf))
+           (token (and (not ghostel)
+                       (format me/dictation--token-format id))))
+      (unless (or ghostel (me/dictation--insert-placeholder token))
         (user-error "dictation: can't insert an anchor in this buffer"))
       (let* ((anchor (point))
              (out (make-temp-file "dictation-"))
@@ -334,6 +352,12 @@ speak louder or move closer to the mic, then try again." rms))))
      ;; Replace the anchor token with the text.  If the token was deleted /
      ;; moved somewhere unsearchable, fall back to the live cursor so the text
      ;; isn't lost.
+     ((me/dictation--ghostel-buffer-p buf)
+      ;; No anchor in a terminal buffer: type the text straight into the PTY.
+      (if (not (buffer-live-p buf))
+          (message "dictation: terminal buffer gone; text: %s" text)
+        (with-current-buffer buf (ghostel-send-string text))
+        (message "dictation: sent to terminal")))
      ((and token (me/dictation--replace-placeholder token text buf anchor))
       (message "dictation: inserted"))
      (t
