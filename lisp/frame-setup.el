@@ -6,6 +6,8 @@
 ;;; restore them by populating `initial-frame-alist' BEFORE the initial
 ;;; frame is created (called from early-init.el, so no resize flicker).
 
+(require 'cl-lib)
+
 (defconst me/frame-state-file
   (expand-file-name "frame-state" user-emacs-directory))
 

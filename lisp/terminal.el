@@ -99,6 +99,13 @@ Modeled on the meow--setup-eat-eshell shim in meow-shims.el."
   ;; a meow selection auto-freezes the buffer via
   ;; `ghostel-mark-activation-input-mode', so copying is stable.
   (add-hook 'ghostel-mode-hook #'me/ghostel-meow-sync)
+  ;; Line numbers (on globally via `global-display-line-numbers-mode')
+  ;; are noise in a terminal buffer, so turn the buffer-local mode off.
+  ;; No LOCAL arg: the hook must be added to the *global* value of
+  ;; `ghostel-mode-hook' so it runs in every ghostel buffer.  A trailing
+  ;; `nil t' here would attach it buffer-locally to whatever buffer is
+  ;; current at init time (not a ghostel buffer), so it would never fire.
+  (add-hook 'ghostel-mode-hook (lambda () (display-line-numbers-mode -1)))
   ;; C-; clears the visible screen (preserves scrollback).  Bound on the
   ;; base map so it is inherited by every input mode that parents it.
   (define-key ghostel-mode-map (kbd "C-;") #'ghostel-clear)

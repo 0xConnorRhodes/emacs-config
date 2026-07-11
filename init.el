@@ -21,6 +21,11 @@
   (prefer-coding-system 'utf-8)
   (set-language-environment "UTF-8")
   (fido-vertical-mode 1)             ; built-in vertical minibuffer completion
+  ;; No continuation arrows in the fringes when a line wraps (word-wrap /
+  ;; truncate-lines nil).  The default `continuation' entry maps to the
+  ;; left/right curly-arrow bitmaps shown at the frame edge on every wrapped
+  ;; screen line; niling it leaves wrapping intact but removes the arrows.
+  (setf (alist-get 'continuation fringe-indicator-alist) nil)
   :hook
   (after-init .
    (lambda ()
@@ -68,6 +73,7 @@
 (require 'meow-tutor-ergo)
 (require 'terminal)
 (require 'eshell-conf)
+(require 'dashboard)
 
 ;;; --- reload config -------------------------------------------------------
 ;; Force-reloads init.el plus every lisp/ module so edits anywhere in the
@@ -84,12 +90,14 @@
   (load-file (expand-file-name "init.el" user-emacs-directory))
   (dolist (file '(("files-setup" . "lisp/")
                   ("windows-setup" . "lisp/")
+                  ("frame-setup" . "lisp/")
                   ("org-setup" . "lisp/org/")
                   ("dired-setup" . "lisp/")
                   ("keybinds" . "lisp/")
                   ("meow-tutor-ergo" . "lisp/")
-                  ("terminal" . "lisp/")
-                  ("eshell-conf" . "lisp/")))
+                   ("terminal" . "lisp/")
+                   ("eshell-conf" . "lisp/")
+                   ("dashboard" . "lisp/")))
     (load-file (expand-file-name (concat (cdr file) (car file) ".el")
                                  user-emacs-directory)))
   (message "Forge config reloaded."))
