@@ -3,7 +3,7 @@
 ;;; Centralizes eshell customization. More will be added here over time
 ;;; (prompt, plan-files, etc.).
 ;;;
-;;; Eshell is the primary shell (opened via `SPC t').  Full-screen TUI
+;;; Eshell is the primary shell (opened via `SPC d d').  Full-screen TUI
 ;;; apps don't run well inside it, so `ghostel-eshell-visual-command-mode'
 ;;; routes any program in `eshell-visual-commands' to a fresh Ghostel
 ;;; buffer in the current directory.  Adding a new TUI app is a one-liner:
@@ -59,6 +59,7 @@
 ;; then kills the buffer when it's non-nil.
 (with-eval-after-load 'em-term
   (add-to-list 'eshell-visual-commands "opencode")
+  (add-to-list 'eshell-visual-commands "dvs")
   (setq eshell-destroy-buffer-when-process-dies t))
 
 ;; Machine-local PATH: this config is shared across machines via the forge
@@ -71,6 +72,16 @@
            (file-directory-p "/opt/homebrew/bin"))
   (add-to-list 'exec-path "/opt/homebrew/bin")
   (setenv "PATH" (concat "/opt/homebrew/bin:" (getenv "PATH"))))
+
+;; `~/.local/bin' is the standard install location for per-user CLI tools
+;; (uv/pipx/cargo/etc.) on both macOS and Linux.  Add it to `exec-path' so
+;; Emacs itself can find them — this matters for `ghostel-exec' (used by
+;; `SPC d p' to launch vplay), which resolves bare program names via
+;; `executable-find' on `exec-path' rather than spawning a login shell.
+(let ((dir (expand-file-name "~/.local/bin")))
+  (when (file-directory-p dir)
+    (add-to-list 'exec-path dir)
+    (setenv "PATH" (concat dir ":" (getenv "PATH")))))
 
 ;;; --- zoxide: frequency-ranked directory jumping -------------------------
 ;; zoxide.el wraps the `zoxide' binary (installed via Homebrew on the
