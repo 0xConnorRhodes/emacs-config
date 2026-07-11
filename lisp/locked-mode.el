@@ -1,43 +1,48 @@
-;;; locked-mode.el --- buffer lock: total input + kill protection -*- lexical-binding: t; -*-
+;;; locked-mode.el --- buffer lock: meow-normal navigation + kill protection -*- lexical-binding: t; -*-
 ;;;
-;;; `me/locked-mode' makes a buffer temporarily untouchable: no keystroke
-;;; reaches the buffer's process or major mode, and the buffer cannot be
-;;; killed, until it is explicitly unlocked.  Designed for buffers running
-;;; long tasks (a coding agent, a download in a terminal) where stray
-;;; keypresses must not interrupt the process and the buffer must not be
-;;; accidentally closed.
+;;; `me/locked-mode' freezes a buffer for safe observation while a
+;;; background process (coding agent, build, download) runs in it.
 ;;;
-;;; Why not just `read-only-mode'?  `buffer-read-only' only blocks direct
-;;; text editing — in a terminal (ghostel/term) keystrokes go to the PTY via
-;;; the terminal keymap, not via buffer insertion, so read-only does nothing
-;;; to stop you from typing at an agent.  This mode intercepts keys at the
-;;; keymap level instead, so nothing gets through.
+;;; When locked:
+;;;   - Meow stays ENABLED and forced into NORMAL state, so every
+;;;     navigation shortcut works as usual: buffer cycling (s-u / s-o),
+;;;     leader-key commands (SPC b b, SPC ., …), window movement
+;;;     (C-ijkl), and mouse-wheel scrolling.
+;;;   - INSERT state is blocked: any key that would enter insert
+;;;     (e / d / s / …) bounces straight back to normal with a message,
+;;;     so no typed input ever reaches the buffer's process (a ghostel
+;;;     terminal's PTY, an eshell, etc.).  In a ghostel terminal normal
+;;;     state already puts the terminal in emacs (read-only) mode, so
+;;;     the PTY receives nothing regardless.
+;;;   - The buffer cannot be killed until it is explicitly unlocked.
 ;;;
-;;; Indicator: a red " L " block at the front of the mode-line, mirroring the
-;;; meow state indicators' style (tokyonight-moon palette).  Meow is turned
-;;; OFF in the buffer while locked (its state keymaps live in
-;;; `emulation-mode-map-alists', which sit ABOVE minor-mode maps, so they
-;;; would otherwise intercept); it is restored to its prior state on unlock.
+;;; Typical workflow: lock a terminal running a long job, switch away
+;;; with s-o / s-u, check back periodically to read progress — zero
+;;; risk of accidentally typing into the terminal.
 ;;;
-;;; Keys (see keybinds.el / the `s-' family):
-;;;   s-l  — toggle locked mode from anywhere (normal / motion / insert,
-;;;          including a ghostel terminal in insert state)
-;;;   q    — unlock from within a locked buffer (conventional alias of s-l)
+;;; Why not just `read-only-mode'?  In a terminal (ghostel/term)
+;;; keystrokes go to the PTY via the terminal keymap, not via buffer
+;;; insertion, so `buffer-read-only' does nothing to stop you from
+;;; typing at an agent.  Forcing meow NORMAL state (which switches
+;;; ghostel to emacs mode) and blocking insert entry is what actually
+;;; keeps keystrokes away from the process.
+;;;
+;;; Indicator: a red " L " block at the front of the mode-line.
+;;;
+;;; Keys (bound via the meow state keymaps in keybinds.el / windows-setup.el):
+;;;   s-l  — toggle locked mode from anywhere (normal / motion / insert)
+;;;   q    — unlock from within a locked buffer (alias of s-l)
 
 ;;; Code:
 
-(declare-function meow-mode "meow-core")
+(declare-function meow-mode             "meow-core")
+(declare-function meow--switch-state    "meow-util")
+(declare-function meow--current-state   "meow-util")
 
-;; Meow's state keymap variables (defined when `meow-keymap' loads).  Declared
-;; as silent free vars so byte-compilation is warning-free; the bindings are
-;; installed at runtime under `with-eval-after-load 'meow-keymap' below.
+;; Meow's state keymap variables (defined when `meow-keymap' loads).
 (defvar meow-normal-state-keymap)
 (defvar meow-motion-state-keymap)
 (defvar meow-insert-state-keymap)
-
-(defgroup me/locked nil
-  "Buffer lock: block all input and prevent buffer deletion."
-  :group 'convenience)
 
 (defface me/locked-indicator
   '((((class color) (min-colors 88))
@@ -46,73 +51,84 @@
   "Face for the `me/locked-mode' mode-line indicator (red block).
 Uses a saturated tokyonight-family red so it reads as an alarm state,
 distinct from meow's beacon indicator (#ff757f)."
-  :group 'me/locked)
+  :group 'convenience)
 
 (defcustom me/locked-indicator-text " L "
   "Text shown inside the red indicator block when a buffer is locked."
   :type 'string
-  :group 'me/locked)
+  :group 'convenience)
 
-;; Saved across the lock so unlock restores the exact prior editing mode.
-(defvar me/locked--prior-meow-mode nil
-  "Buffer-local record of `meow-mode' before locking, restored on unlock.")
-(make-variable-buffer-local 'me/locked--prior-meow-mode)
+;; Saved across the lock so unlock restores the exact prior meow state.
+(defvar me/locked--prior-meow-state nil
+  "Buffer-local record of the meow state symbol before locking.
+Restored on unlock.  nil if meow was off when the buffer was locked.")
+(make-variable-buffer-local 'me/locked--prior-meow-state)
 
 (defvar me/locked--shutting-down nil
   "Non-nil while Emacs is shutting down, so locked buffers can be killed.")
 
 ;;; --- the lock keymap ------------------------------------------------------
-;; Catch-all keymap: every key is silently ignored except the unlock keys.
-;; Installed via `define-minor-mode' :keymap, so it lives in
-;; `minor-mode-map-alist' — above the buffer's local (major-mode) keymap.
-;; Meow is turned OFF in the buffer while locked, so meow's state keymaps
-;; (in `emulation-mode-map-alists', which would otherwise outrank minor-mode
-;; maps) are absent.  Net effect: only this keymap is consulted for command
-;; and self-insert keys, and its [t] catch-all swallows everything.
-;;
-;; Mouse-wheel scrolling is intentionally left reachable so a long-running
-;; buffer (agent transcript, download log) can still be read while locked.
+;; Only claims mouse-wheel events so they scroll the buffer (not the
+;; terminal process).  Meow's normal-state keymap — which lives in
+;; `emulation-mode-map-alists' (higher precedence than minor-mode
+;; maps) — handles all keyboard input: navigation, leader keys,
+;; window movement, and the s-l / q unlock shortcuts.  suppress-keymap
+;; in meow normal does NOT swallow non-printing mouse events, so they
+;; fall through to this minor-mode map.
 
 (defvar me/locked-mode-map
   (let ((map (make-sparse-keymap)))
-    (define-key map (kbd "s-l")        #'me/locked-toggle)
-    (define-key map "q"                #'me/locked-toggle)
     (define-key map [wheel-up]         #'scroll-down-command)
     (define-key map [wheel-down]       #'scroll-up-command)
     (define-key map [wheel-left]       #'scroll-right)
     (define-key map [wheel-right]      #'scroll-left)
     (define-key map [mouse-4]          #'scroll-down-command)
     (define-key map [mouse-5]          #'scroll-up-command)
-    (define-key map [t]                #'ignore)   ; swallow everything else
     map)
   "Keymap active while `me/locked-mode' is on.
-Everything is silently ignored except the unlock keys (`s-l', `q') and
-mouse-wheel scrolling.")
+Claims only mouse-wheel events so they scroll the buffer instead of
+reaching the terminal process.  Keyboard input is handled entirely by
+meow's normal-state keymap.")
 
 ;;;###autoload
 (define-minor-mode me/locked-mode
-  "Lock the current buffer: block ALL keystrokes and prevent it from being killed.
-No input reaches the buffer's process or major mode — useful for a buffer
-running a long task (coding agent, download) that you don't want to
-accidentally interrupt or close.  Meow is disabled in the buffer for the
-duration and restored on unlock.
+  "Lock the current buffer for safe observation.
+Meow stays enabled in NORMAL state so all navigation works (buffer
+switching, window movement, leader-key commands, scrolling).  INSERT
+state is blocked — any key that would enter insert bounces back to
+normal — so no typed input reaches the buffer's process.  Useful for
+monitoring a terminal job without risking accidental keystrokes.  The
+buffer cannot be killed while locked.
 
-Unlock with `s-l' or `q'.  The mode-line shows a red \" L \" block while
-active.  Mouse-wheel scrolling still works so the buffer can be read.
+Unlock with `s-l' or `q'.  The mode-line shows a red \" L \" block
+while active.
 
 \\{me/locked-mode-map}"
   :lighter nil                               ; shown via the red indicator below
   :keymap me/locked-mode-map
   (if me/locked-mode
+      ;; --- LOCK --------------------------------------------------------
       (progn
-        (setq me/locked--prior-meow-mode (bound-and-true-p meow-mode))
-        (when me/locked--prior-meow-mode
-          (meow-mode -1))
+        (setq me/locked--prior-meow-state
+              (when (bound-and-true-p meow-mode)
+                (meow--current-state)))
+        ;; Force NORMAL state: puts a ghostel terminal in emacs (read-only)
+        ;; mode and makes meow's normal keymap the active one so every
+        ;; navigation shortcut works.
+        (when (bound-and-true-p meow-mode)
+          (meow--switch-state 'normal))
+        ;; Block insert entry: bounce straight back to normal.
+        (add-hook 'meow-insert-enter-hook #'me/locked--block-insert nil t)
+        ;; Redirect a plain `q' press to the unlock toggle.
+        (add-hook 'pre-command-hook #'me/locked--redirect-q nil t)
         ;; Buffer-local: only this buffer's kills are guarded.
         (add-hook 'kill-buffer-query-functions #'me/locked--block-kill nil t))
+    ;; --- UNLOCK -------------------------------------------------------
+    (remove-hook 'meow-insert-enter-hook #'me/locked--block-insert t)
+    (remove-hook 'pre-command-hook #'me/locked--redirect-q t)
     (remove-hook 'kill-buffer-query-functions #'me/locked--block-kill t)
-    (when me/locked--prior-meow-mode
-      (meow-mode 1))))
+    (when (and (bound-and-true-p meow-mode) me/locked--prior-meow-state)
+      (meow--switch-state me/locked--prior-meow-state))))
 
 ;;;###autoload
 (defun me/locked-toggle ()
@@ -120,8 +136,26 @@ active.  Mouse-wheel scrolling still works so the buffer can be read.
   (interactive)
   (me/locked-mode (if me/locked-mode -1 1))
   (message (if me/locked-mode
-               "Buffer locked: input blocked (s-l or q to unlock)."
+               "Buffer locked: navigation only (s-l or q to unlock)."
              "Buffer unlocked.")))
+
+(defun me/locked--block-insert ()
+  "Bounce back to NORMAL state if insert was entered in a locked buffer.
+Runs on the buffer-local `meow-insert-enter-hook'.  Ensures no typed
+input ever reaches the buffer's process — the brief insert entry is
+synchronous, so no user keystroke leaks through before we switch back."
+  (when me/locked-mode
+    (meow--switch-state 'normal)
+    (message "Buffer locked: insert blocked (s-l or q to unlock).")))
+
+(defun me/locked--redirect-q ()
+  "In a locked buffer, redirect a plain `q' to the unlock toggle.
+Provides the conventional \"q to quit\" shortcut.  Installed
+buffer-locally on `pre-command-hook'; fires only when this buffer is
+current and the last key was a bare lowercase q (no modifiers)."
+  (when (and me/locked-mode
+             (eq last-input-event ?q))
+    (setq this-command #'me/locked-toggle)))
 
 (defun me/locked--block-kill ()
   "Prevent killing the current buffer while it is locked.
@@ -163,8 +197,7 @@ Installed buffer-locally by `me/locked-mode'."
 ;;; --- keybinding: s-l toggles lock from any meow state ---------------------
 ;; Mirrors windows-setup.el: bind on every meow state keymap so the toggle
 ;; works regardless of state, including a ghostel terminal in insert state
-;; (where SPC would otherwise be sent to the shell).  Within a locked buffer
-;; meow is off, so the locked keymap's own s-l / q bindings handle unlock.
+;; (where SPC would otherwise be sent to the shell).
 (with-eval-after-load 'meow-keymap
   (dolist (map (list meow-normal-state-keymap
                      meow-motion-state-keymap
