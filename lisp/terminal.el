@@ -5,11 +5,13 @@
 ;;; auto-downloads on first use, so no toolchain or build step is needed
 ;;; (Emacs 28.1+ with dynamic module support required).
 ;;;
-;;; Eshell is the primary shell: `SPC t' opens it from anywhere, and the
+;;; Eshell is the primary shell: `SPC d d' opens it from anywhere, and the
 ;;; built-in `ansi-term' / `term' entry points are aliased to it too.
-;;; Ghostel is reserved for full-screen TUI apps that misbehave in eshell
-;;; — `ghostel-eshell-visual-command-mode' (enabled in eshell-conf.el)
-;;; routes those to a fresh Ghostel buffer automatically.
+;;; Ghostel is reachable via `SPC d g' (plain shell) and `SPC d p' (vplay
+;;; video TUI). It is also used behind the scenes for full-screen TUI apps
+;;; that misbehave in eshell — `ghostel-eshell-visual-command-mode'
+;;; (enabled in eshell-conf.el) routes those to a fresh Ghostel buffer
+;;; automatically.
 ;;;
 ;;; Ghostel's input modes are synced to meow states (mirrors the
 ;;; meow--setup-eat-eshell shim in meow-shims.el): meow insert →
@@ -26,6 +28,7 @@
 (declare-function ghostel-semi-char-mode "ghostel")
 (declare-function ghostel-emacs-mode     "ghostel")
 (declare-function ghostel-send-string    "ghostel")
+(declare-function ghostel-exec           "ghostel")
 (declare-function ghostel--rebuild-semi-char-keymap "ghostel")
 (declare-function meow-leader-define-key "meow-helpers")
 (defvar ghostel-mode-hook)
@@ -59,6 +62,17 @@ non-numeric prefix arg through to `eshell', which makes it call
   (interactive)
   (eshell '(4)))
 
+(defun me/ghostel-vplay ()
+  "Open a fresh Ghostel terminal buffer running `vplay'.
+Each call creates a brand-new buffer (named `*vplay*<N>'), so multiple
+vplay instances can run side by side.  The buffer is killed when vplay
+exits (`ghostel-kill-buffer-on-exit' defaults to t) so it doesn't
+linger on a `[Process exited]' screen."
+  (interactive)
+  (let ((buf (generate-new-buffer "*vplay*")))
+    (switch-to-buffer buf)
+    (ghostel-exec buf "vplay")))
+
 (defun me/ghostel-send-escape ()
   "Send a raw ESC (0x1B) to the terminal process in this ghostel buffer.
 opencode and other TUIs need a literal ESC to cancel/close menus, but
@@ -86,7 +100,7 @@ Modeled on the meow--setup-eat-eshell shim in meow-shims.el."
 
 (use-package ghostel
   :ensure t                              ; on MELPA; native module auto-downloads
-  :commands ghostel                      ; autoload on first use (light startup)
+  :commands (ghostel ghostel-exec)        ; autoload on first use (light startup)
   :config
   ;; Let meow own the cursor shape (bar in insert, box in normal).  Ghostel's
   ;; render loop calls `ghostel--apply-cursor-style' on every redraw, which
@@ -134,12 +148,19 @@ Modeled on the meow--setup-eat-eshell shim in meow-shims.el."
 (defalias 'ansi-term #'eshell)
 (defalias 'term       #'eshell)
 
-;; SPC t opens a fresh Eshell from anywhere, in any meow state.  Bound
-;; to `me/eshell' (not plain `eshell') so each invocation starts a new
-;; session rather than hopping to an existing `*eshell*' buffer.  A
-;; plain Ghostel shell is still available via `M-x me/terminal', and
-;; TUI apps are routed to Ghostel from Eshell (see eshell-conf.el).
+;; SPC d is the terminal/shell dispatcher prefix (available from any
+;; meow state):
+;;   SPC d d — fresh Eshell (each call starts a new session)
+;;   SPC d g — fresh Ghostel terminal (plain shell)
+;;   SPC d p — fresh Ghostel terminal running vplay (video TUI)
+;;   SPC d s — dvs TUI (devsession supervisor)         [devsession.el]
+;;   SPC d e — dispatch a new devsession                [devsession.el]
+;; TUI apps launched from Eshell are still routed to Ghostel via
+;; `ghostel-eshell-visual-command-mode' (see eshell-conf.el).
 (with-eval-after-load 'meow
-  (meow-leader-define-key '("t" . me/eshell)))
+  (meow-leader-define-key
+   '("dd" . me/eshell)
+   '("dg" . me/terminal)
+   '("dp" . me/ghostel-vplay)))
 
 (provide 'terminal)
