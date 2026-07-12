@@ -74,32 +74,15 @@
 ;; its place). Does nothing when there is a single window and a single
 ;; buffer, so Cmd+W can never accidentally close the editor down to
 ;; nothing.
-;;
-;; In a Ghostel terminal buffer, sends C-d (EOF) to the PTY *before*
-;; killing the buffer so the shell exits cleanly.  An abrupt PTY
-;; teardown (closing the master fd) sends SIGHUP to the foreground
-;; process group, which can leave login shells / SSH connections on
-;; the server orphaned until their own timeout fires.  C-d makes the
-;; shell read EOF and exit on its own, which tears the remote session
-;; down immediately.  The brief `sit-for' after sending lets the shell
-;; read the byte before we close the PTY.
 (defun me/close-window-or-buffer ()
   "Close current window if there are several; else kill current buffer.
 In a Dirvish session, quit the entire session (all panes, splits and
 buffers) instead of deleting a single window, which corrupts the
-layout.  In a Ghostel terminal, first send C-d to the PTY so the
-shell exits cleanly on the server (avoids orphaned sessions).
-No-op when there is only one window and one buffer left."
+layout.  No-op when there is only one window and one buffer left."
   (interactive)
   (cond
    ((when-let* ((dv (dirvish-curr)))
       (dirvish-quit)))
-   ((derived-mode-p 'ghostel-mode)
-    (ghostel-send-string "\C-d")
-    (sit-for 0.1)
-    (kill-buffer (current-buffer))
-    (unless (one-window-p)
-      (delete-window)))
    ((not (one-window-p))           (delete-window))
    ((> (length (buffer-list)) 1)   (kill-buffer (current-buffer)))
    (t (message "Last buffer; nothing to close."))))
