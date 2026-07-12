@@ -15,12 +15,14 @@
 (declare-function dirvish-override-dired-mode "dirvish")
 (declare-function dirvish-curr              "dirvish")
 (declare-function dirvish-layout-toggle     "dirvish")
+(declare-function dirvish-quit              "dirvish")
 (declare-function dv-curr-layout            "dirvish")
 (declare-function meow-line  "meow-command")
 (declare-function meow-left "meow-command")
 (declare-function dired-find-file     "dired")
 (declare-function dired-up-directory  "dired")
 (declare-function dired-noselect      "dired")
+(declare-function eshell/cd           "eshell" (&optional arg))
 (defvar dirvish-attributes)
 (defvar dirvish-side-attributes)
 (defvar dirvish-mode-line-format)
@@ -137,6 +139,67 @@ needs no `--dired')."
                        '("-1A"))
                    ,file))))))
 
+;;; --- return to Eshell on `q' ----------------------------------------------
+;; When Dired is launched from an Eshell buffer, `q' should pop back to
+;; that Eshell — cd'd to wherever Dired ended up — instead of just closing
+;; the buffer.  Every Dired entry point funnels through `dired-noselect'
+;; (advised by `dirvish-dired-noselect-a'), so an :around advice on it
+;; captures the originating Eshell buffer and stores it buffer-locally in
+;; the new Dired buffer.  Intra-Dired navigation (descend / parent /
+;; quick-access) calls `dired-noselect' again with a Dired buffer current,
+;; so the origin is *inherited* in that case — the return link survives
+;; moving between directories.  Pressing `q' then quits the Dirvish
+;; session (which restores the pre-Dired window config that showed the
+;; Eshell), focuses the Eshell buffer, and cd's it to Dired's final
+;; directory.  When Dired wasn't opened from Eshell, `q' quits exactly as
+;; before (`dirvish-quit').
+(defvar-local me/dired-eshell-return nil
+  "Eshell buffer to return to on `q', or nil for the default quit.
+Set by `me/dired-noselect-remember-eshell' when Dired is launched
+from an Eshell buffer, and inherited across intra-Dired navigation.")
+
+(defun me/dired-noselect-remember-eshell (orig-fn &rest args)
+  "Remember the Eshell buffer Dired was launched from, if any.
+ORIG-FN is `dired-noselect'; ARGS are its arguments.  When the
+current buffer is an Eshell buffer, store it in the resulting Dired
+buffer's `me/dired-eshell-return'.  When the current buffer is itself
+a Dired buffer (descend / parent / quick-access), inherit its origin
+so the return link survives moving between directories."
+  (let* ((origin (cond
+                  ((derived-mode-p 'eshell-mode) (current-buffer))
+                  ((and (derived-mode-p 'dired-mode)
+                        (buffer-live-p me/dired-eshell-return))
+                   me/dired-eshell-return)))
+         (buf (apply orig-fn args)))
+    (when (and origin (buffer-live-p buf))
+      (with-current-buffer buf
+        (setq me/dired-eshell-return origin)))
+    buf))
+(advice-add 'dired-noselect :around #'me/dired-noselect-remember-eshell)
+
+(defun me/dired-quit ()
+  "Quit Dired, returning to the launching Eshell buffer when one is set.
+If `me/dired-eshell-return' names a live Eshell buffer, tear down the
+Dirvish session (restoring the pre-Dired window config), focus that
+Eshell, and `eshell/cd' it to Dired's current directory — so `q'
+acts as \"accept this directory and go back to the shell\".  Otherwise
+behave exactly like the default `q' (`dirvish-quit')."
+  (interactive)
+  (let ((eshell-buf (and (buffer-live-p me/dired-eshell-return)
+                         me/dired-eshell-return))
+        (dir default-directory))
+    (if (and eshell-buf (file-directory-p dir))
+        (progn
+          (if (dirvish-curr) (dirvish-quit) (quit-window))
+          (when (buffer-live-p eshell-buf)
+            (if (get-buffer-window eshell-buf)
+                (select-window (get-buffer-window eshell-buf))
+              (switch-to-buffer eshell-buf))
+            (with-current-buffer eshell-buf
+              (eshell/cd dir))
+            (message "Eshell: %s" dir)))
+      (if (dirvish-curr) (dirvish-quit) (quit-window)))))
+
 ;;; --- Dirvish ---------------------------------------------------------------
 (use-package dirvish
   :init
@@ -185,7 +248,8 @@ needs no `--dired')."
   ;; `me/dired-enter'/`me/dired-up'; they are intentionally NOT repeated
   ;; here since Meow's motion-state keymap has higher precedence.
   (:map dirvish-mode-map
-        ("?"   . dirvish-dispatch)          ; cheatsheet / dispatch menu
+         ("q"   . me/dired-quit)            ; return to launching Eshell, else quit
+         ("?"   . dirvish-dispatch)          ; cheatsheet / dispatch menu
         ("a"   . dirvish-setup-menu)        ; toggle attributes live
         ("o"   . dirvish-quick-access)      ; jump to preset dirs
         ("s"   . dirvish-quicksort)         ; sort criteria
