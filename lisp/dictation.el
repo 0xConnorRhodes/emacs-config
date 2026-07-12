@@ -89,7 +89,6 @@ Each element is (ID . PLIST) where PLIST keys are:
   :flag     — stop-flag file path
   :token    — the anchor token inserted at record-start
   :buffer   — buffer where the anchor was inserted
-  :anchor   — cursor position right after the anchor at record-start
 During recording, `me/dictation--recording' holds that job's ID; any
 number of jobs may be transcribing concurrently.")
 
@@ -185,17 +184,19 @@ parakeet-dictate.nvim so a missing model surfaces a clear error instead."
        (not (string-prefix-p " " (buffer-name buf)))
        (not (buffer-local-value 'buffer-read-only buf))))
 
-(defun me/dictation--replace-placeholder (token text anchor-buf anchor-pos)
+(defun me/dictation--replace-placeholder (token text)
   "Replace the first occurrence of TOKEN with TEXT across writable buffers.
-Returns non-nil if the token was found and replaced.  If the cursor is
-still at ANCHOR-POS in ANCHOR-BUF (i.e. the user didn't move it after
-record-start), advance it to the end of the inserted text so typing can
-continue naturally."
-  (let ((at-anchor (and (buffer-live-p anchor-buf)
-                        (eq (with-current-buffer anchor-buf (point))
-                            anchor-pos)))
-        (inhibit-read-only t)
-        found-buf insert-end)
+Returns non-nil if the token was found and replaced.
+
+Point placement, in the buffer where the token is found:
+  * If point sits on the token or at its right edge — the common
+    didn't-move-the-cursor case — point moves to the END of the
+    inserted text so keyboard typing continues after the dictation.
+  * Otherwise point is left where it is: a cursor moved to the
+    anchor's left stays before the new text, and a cursor moved away
+    to edit elsewhere stays put (not yanked back)."
+  (let ((inhibit-read-only t)
+        found-buf token-start token-end insert-end)
     (catch 'done
       (dolist (buf (buffer-list))
         (when (me/dictation--writable-buffer-p buf)
@@ -205,18 +206,36 @@ continue naturally."
                 (widen)
                 (goto-char (point-min))
                 (when (search-forward token nil t)
-                  (let ((beg (match-beginning 0)))
-                    (delete-region beg (point))
-                    (goto-char beg)
-                    (insert text)
-                    (setq found-buf buf
-                          insert-end (point))
-                    (throw 'done t))))))))
-    (when (and at-anchor found-buf (eq found-buf anchor-buf))
-      (with-current-buffer anchor-buf
-        (goto-char insert-end)
-        (when (eolp) (insert " "))))
-    found-buf)))
+                  (setq token-start (match-beginning 0)
+                        token-end   (point)
+                        found-buf    buf)
+                  (throw 'done t))))))))
+    (when found-buf
+      (with-current-buffer found-buf
+        ;; Snapshot point with a tracking marker before mutating the
+        ;; buffer.  insertion-type t is essential: when point sits exactly
+        ;; at the token's right edge (the record-start position, unchanged
+        ;; by the user), a default (nil) marker would survive the
+        ;; delete+insert stuck at the START of the new text — landing the
+        ;; cursor before, not after, the dictation.  Branch on where point
+        ;; is relative to the freshly located token:
+        ;;   on/after the token  -> land at the END of the new text
+        ;;   before/elsewhere    -> leave point wherever it tracks to
+        (let* ((pt-mark (copy-marker (point) t))
+               (pt (marker-position pt-mark))
+               (on-token-p (and (> pt token-start)
+                                (<= pt token-end))))
+          (delete-region token-start token-end)
+          (goto-char token-start)
+          (insert text)
+          (setq insert-end (point))
+          (if on-token-p
+              (progn
+                (goto-char insert-end)
+                (when (eolp) (insert " ")))
+            (goto-char (marker-position pt-mark)))
+          (set-marker pt-mark nil))))
+    found-buf))
 
 (defun me/dictation--remove-placeholder (token)
   "Delete TOKEN from the first writable buffer that contains it."
@@ -272,8 +291,7 @@ Run `rebuild' on traveller to fetch it, then retry"))
                        (format me/dictation--token-format id))))
       (unless (or anchorless (me/dictation--insert-placeholder token))
         (user-error "dictation: can't insert an anchor in this buffer"))
-      (let* ((anchor (point))
-             (out (make-temp-file "dictation-"))
+      (let* ((out (make-temp-file "dictation-"))
              (flag (expand-file-name (format "stop_%d" id) me/dictation-cache-dir))
              ;; Editor mode: mac_dictate writes the transcribed text to OUT and
              ;; stops recording when FLAG is created.  Run from me/dictation-dir
@@ -295,7 +313,7 @@ Run `rebuild' on traveller to fetch it, then retry"))
           (set-process-query-on-exit-flag proc nil)
           (setq me/dictation--jobs
                 (cons (list id :process proc :out out :flag flag
-                            :token token :buffer buf :anchor anchor)
+                            :token token :buffer buf)
                       me/dictation--jobs)
                 me/dictation--seq (1+ me/dictation--seq)
                 me/dictation--recording id)
@@ -324,7 +342,6 @@ anchor token with it, and cleans up scratch files."
          (plist (cdr job))
          (token (plist-get plist :token))
          (buf (plist-get plist :buffer))
-         (anchor (plist-get plist :anchor))
          (out (plist-get plist :out))
          (flag (plist-get plist :flag))
          (code (process-exit-status process))
@@ -382,7 +399,7 @@ speak louder or move closer to the mic, then try again." rms))))
            (let ((inhibit-read-only t))
              (insert text)))
          (message "dictation: inserted")))
-      ((and token (me/dictation--replace-placeholder token text buf anchor))
+       ((and token (me/dictation--replace-placeholder token text))
       (message "dictation: inserted"))
      (t
       (me/dictation--insert-at-cursor text)
