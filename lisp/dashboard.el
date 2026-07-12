@@ -83,11 +83,11 @@ is left intact."
           (concat me/dashboard-header "\n\n"
                   (enlight-menu
                    '(("Quick Actions"
-                      ("Terminal (eshell)"   (me/dashboard--launch 'me/eshell)                          "t")
+                      ("Terminal (eshell)"   (me/dashboard--launch 'me/eshell)                          "d")
                       ("Find File"           (me/dashboard--launch 'find-file)                          "f")
                       ("Recent Files"        (me/dashboard--launch 'recentf-open-files)                 "r")
                       ("New Buffer"          (me/dashboard--launch 'me/dashboard-new-buffer)            "n")
-                      ("Dired (home)"        (me/dashboard--launch (lambda () (dired "~")))             "d")
+                      ("Dired (home)"        (me/dashboard--launch (lambda () (dired "~")))             "t")
                       ("Open Config"         (me/dashboard--launch (lambda () (find-file user-init-file))) "c"))))))
 
   ;; Show the dashboard on startup instead of *scratch*, but only when no
