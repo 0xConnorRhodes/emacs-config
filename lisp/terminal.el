@@ -49,9 +49,12 @@
 Always creates a new shell (never reuses an existing ghostel buffer),
 so each call — including from a freshly split window — gives an
 independent terminal.  Passes the non-numeric prefix arg through to
-`ghostel', which is what forces a brand-new buffer."
+`ghostel', which is what forces a brand-new buffer.  `default-directory'
+is forced local so the shell always starts on this machine even when
+the active buffer is remote (TRAMP)."
   (interactive)
-  (ghostel '(4)))
+  (let ((default-directory (expand-file-name "~/")))
+    (ghostel '(4))))
 
 (defun me/eshell ()
   "Open a fresh Eshell buffer in the selected window.
@@ -62,6 +65,18 @@ non-numeric prefix arg through to `eshell', which makes it call
   (interactive)
   (eshell '(4)))
 
+(defun me/ghostel-local-exec (buf-name program &optional args)
+  "Open a fresh Ghostel buffer BUF-NAME and run PROGRAM with ARGS in it.
+The process always starts on the local machine: `default-directory' is
+bound to `~/' so a remote (TRAMP) `default-directory' in the selected
+buffer can't leak into `ghostel-exec' (which honors it via
+`start-file-process') and run PROGRAM on the remote host.  Each call
+makes a brand-new buffer."
+  (let ((default-directory (expand-file-name "~/"))
+        (buf (generate-new-buffer buf-name)))
+    (switch-to-buffer buf)
+    (ghostel-exec buf program args)))
+
 (defun me/ghostel-vplay ()
   "Open a fresh Ghostel terminal buffer running `vplay'.
 Each call creates a brand-new buffer (named `*vplay*<N>'), so multiple
@@ -69,26 +84,20 @@ vplay instances can run side by side.  The buffer is killed when vplay
 exits (`ghostel-kill-buffer-on-exit' defaults to t) so it doesn't
 linger on a `[Process exited]' screen."
   (interactive)
-  (let ((buf (generate-new-buffer "*vplay*")))
-    (switch-to-buffer buf)
-    (ghostel-exec buf "vplay")))
+  (me/ghostel-local-exec "*vplay*" "vplay"))
 
 (defun me/ghostel-abookplay ()
   "Open a fresh Ghostel terminal buffer running `abookplay'.
 Mirrors `me/ghostel-vplay' but for audiobooks — mpv runs with
 --no-video so playback stays in the terminal without a window."
   (interactive)
-  (let ((buf (generate-new-buffer "*abookplay*")))
-    (switch-to-buffer buf)
-    (ghostel-exec buf "abookplay")))
+  (me/ghostel-local-exec "*abookplay*" "abookplay"))
 
 (defun me/ghostel-mainframe ()
   "Open a fresh Ghostel terminal buffer connected to the mainframe.
 Runs an eternal terminal connection via `et -p 00000 m`."
   (interactive)
-  (let ((buf (generate-new-buffer "*mainframe*")))
-    (switch-to-buffer buf)
-    (ghostel-exec buf "et" '("-p" "00000" "m"))))
+  (me/ghostel-local-exec "*mainframe*" "et" '("-p" "00000" "m")))
 
 (defun me/ghostel-send-escape ()
   "Send a raw ESC (0x1B) to the terminal process in this ghostel buffer.
