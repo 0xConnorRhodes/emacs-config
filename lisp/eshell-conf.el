@@ -60,6 +60,7 @@
 (with-eval-after-load 'em-term
   (add-to-list 'eshell-visual-commands "opencode")
   (add-to-list 'eshell-visual-commands "dvs")
+  (add-to-list 'eshell-visual-commands "et")
   (setq eshell-destroy-buffer-when-process-dies t))
 
 ;; Machine-local PATH: this config is shared across machines via the forge
