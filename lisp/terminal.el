@@ -82,6 +82,14 @@ Mirrors `me/ghostel-vplay' but for audiobooks — mpv runs with
     (switch-to-buffer buf)
     (ghostel-exec buf "abookplay")))
 
+(defun me/ghostel-mainframe ()
+  "Open a fresh Ghostel terminal buffer connected to the mainframe.
+Runs an eternal terminal connection via `et -p 00000 m`."
+  (interactive)
+  (let ((buf (generate-new-buffer "*mainframe*")))
+    (switch-to-buffer buf)
+    (ghostel-exec buf "et" '("-p" "00000" "m"))))
+
 (defun me/ghostel-send-escape ()
   "Send a raw ESC (0x1B) to the terminal process in this ghostel buffer.
 opencode and other TUIs need a literal ESC to cancel/close menus, but
@@ -163,6 +171,7 @@ Modeled on the meow--setup-eat-eshell shim in meow-shims.el."
 ;;   SPC d g — fresh Ghostel terminal (plain shell)
 ;;   SPC d p — fresh Ghostel terminal running vplay (video TUI)
 ;;   SPC d b — fresh Ghostel terminal running abookplay (audiobook TUI)
+;;   SPC d m — fresh Ghostel terminal connected to the mainframe (et -p 00000 m)
 ;;   SPC d s — dvs TUI (devsession supervisor)         [devsession.el]
 ;;   SPC d e — dispatch a new devsession                [devsession.el]
 ;; TUI apps launched from Eshell are still routed to Ghostel via
@@ -172,6 +181,7 @@ Modeled on the meow--setup-eat-eshell shim in meow-shims.el."
    '("dd" . me/eshell)
    '("dg" . me/terminal)
    '("dp" . me/ghostel-vplay)
-   '("db" . me/ghostel-abookplay)))
+   '("db" . me/ghostel-abookplay)
+   '("dm" . me/ghostel-mainframe)))
 
 (provide 'terminal)

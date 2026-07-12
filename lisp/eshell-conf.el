@@ -61,6 +61,7 @@
   (add-to-list 'eshell-visual-commands "opencode")
   (add-to-list 'eshell-visual-commands "dvs")
   (add-to-list 'eshell-visual-commands "et")
+  (add-to-list 'eshell-visual-commands "agy")
   (setq eshell-destroy-buffer-when-process-dies t))
 
 ;; Machine-local PATH: this config is shared across machines via the forge
