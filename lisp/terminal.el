@@ -71,9 +71,19 @@ The process always starts on the local machine: `default-directory' is
 bound to `~/' so a remote (TRAMP) `default-directory' in the selected
 buffer can't leak into `ghostel-exec' (which honors it via
 `start-file-process') and run PROGRAM on the remote host.  Each call
-makes a brand-new buffer."
-  (let ((default-directory (expand-file-name "~/"))
-        (buf (generate-new-buffer buf-name)))
+makes a brand-new buffer.
+
+`let*' (not `let') is load-bearing: a plain `let' evaluates every init
+form BEFORE any binding takes effect, so `generate-new-buffer' would
+still see the old (remote) `default-directory' and the new buffer would
+inherit it — at which point `ghostel-exec's `(file-remote-p
+default-directory)' returns non-nil and it spawns the process via
+TRAMP.  Symptom: invoking `SPC d m' from a Ghostel buffer that's
+already an ET session to mainframe fails with \"Tramp failed to
+connect\".  `let*' binds `default-directory' first, so the new buffer
+inherits the local `~/' instead."
+  (let* ((default-directory (expand-file-name "~/"))
+         (buf (generate-new-buffer buf-name)))
     (switch-to-buffer buf)
     (ghostel-exec buf program args)))
 
