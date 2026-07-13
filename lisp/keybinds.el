@@ -374,11 +374,18 @@ Ends the current recording if one is in progress; otherwise starts one."
    '("b P" . bookmark-save)
    '("b D" . bookmark-delete)
    '("RET" . bookmark-jump)
-    '("o b" . browse-url-of-file)
-       ;; browsel-gemini: send the region (or buffer) + a prompt to a
-       ;; Gemini tab.  Picker asks for the gem (or `C-u' to skip and use
-       ;; the default app).
-       '("g s" . browsel-gemini-send)
+   '("o b" . browse-url-of-file)
+   ;; browsel-gemini: send the region (or buffer) + a prompt to a
+   ;; Gemini tab.  Picker asks for the gem (or `C-u' to skip and use
+   ;; the default app).
+   '("g s" . browsel-gemini-send)
+   ;; magit (also on C-x g).  `g g' for status — `g s' is taken by
+   ;; browsel-gemini above.
+   '("g g" . magit-status)
+   '("g d" . magit-dispatch)
+   '("g l" . magit-log-all)
+   '("g b" . magit-blame-addition)
+   '("g f" . magit-find-file)
        '("C" . org-capture)
        '("m t" . me/new-meeting-note)
        '("m m" . me/new-quick-note)
