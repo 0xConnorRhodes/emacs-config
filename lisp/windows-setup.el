@@ -27,42 +27,76 @@
   :config
   (setq windmove-wrap-around nil))
 
+;;; --- independent meow state per split (indirect clones) -------------------
+;; Meow state lives in buffer-local variables, so two windows showing the
+;; same buffer share it: switching to insert in one pane also flips the
+;; other (same keymap, same modeline tag).  To give each pane its own
+;; state — point, mark, narrowing, and every meow variable — while still
+;; viewing the same underlying text, the new window's buffer is replaced
+;; with an *indirect buffer*: a separate buffer object that shares text
+;; with its base but has independent buffer-locals.  Edits still
+;; propagate (it's the same text); only per-pane state diverges.
+
+(defun me/clone-to-indirect ()
+  "Replace the selected window's buffer with an indirect clone.
+The clone shares text with the base buffer (so edits propagate) but
+has its own buffer-local state — point, mark, narrowing, and every
+meow state variable — so each split viewing the same file gets an
+independent meow mode.  No-op for non-file buffers (terminals,
+dired, dashboards) so terminal/eshell semantics aren't disturbed."
+  (let* ((buf (window-buffer))
+         (base (or (buffer-base-buffer buf) buf)))
+    (when (and (buffer-live-p base)
+               (buffer-file-name base))
+      (let ((clone (make-indirect-buffer
+                    base
+                    (generate-new-buffer-name (buffer-name base)))))
+        (set-window-buffer (selected-window) clone)
+        clone))))
+
 ;;; --- directional splits ---------------------------------------------------
 ;; `split-window' is the built-in primitive all splits ultimately call.
 ;; With SIDE 'left 'right 'above or 'below it returns the new window.
-;; Each command here splits in that direction AND selects the new
-;; window — the cursor follows the split.
+;; Each command here splits in that direction, selects the new window
+;; (the cursor follows the split), and replaces its buffer with an
+;; indirect clone so the new pane gets its own meow state.
 
 (defun me/split-left ()
-  "Split selected window to the left and switch to it."
+  "Split selected window to the left, switch to it, and clone to indirect."
   (interactive)
-  (select-window (split-window nil nil 'left)))
+  (select-window (split-window nil nil 'left))
+  (me/clone-to-indirect))
 
 (defun me/split-right ()
-  "Split selected window to the right and switch to it."
+  "Split selected window to the right, switch to it, and clone to indirect."
   (interactive)
-  (select-window (split-window nil nil 'right)))
+  (select-window (split-window nil nil 'right))
+  (me/clone-to-indirect))
 
 (defun me/split-above ()
-  "Split selected window above and switch to it."
+  "Split selected window above, switch to it, and clone to indirect."
   (interactive)
-  (select-window (split-window nil nil 'above)))
+  (select-window (split-window nil nil 'above))
+  (me/clone-to-indirect))
 
 (defun me/split-below ()
-  "Split selected window below and switch to it."
+  "Split selected window below, switch to it, and clone to indirect."
   (interactive)
-  (select-window (split-window nil nil 'below)))
+  (select-window (split-window nil nil 'below))
+  (me/clone-to-indirect))
 
 ;;; --- focus follows creation -----------------------------------------------
 ;; The built-in `split-window-right' / `split-window-below' commands
 ;; (bound under SPC w v and SPC w s in keybinds.el) leave the cursor
 ;; in the original window. Wrap them so the cursor always lands in the
-;; freshly created window, regardless of which command produced it.
+;; freshly created window AND the new pane gets its own meow state via
+;; an indirect clone (see `me/clone-to-indirect').
 
 (defun me/select-returned-window (orig-fn &rest args)
-  "Call ORIG-FN; if it returns a window, select it."
+  "Call ORIG-FN; if it returns a window, select it and clone to indirect."
   (when-let ((win (apply orig-fn args)))
     (select-window win)
+    (me/clone-to-indirect)
     win))
 
 (advice-add 'split-window-right :around #'me/select-returned-window)
