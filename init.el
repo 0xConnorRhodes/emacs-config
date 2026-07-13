@@ -6,6 +6,7 @@
 ;;; --- modules -------------------------------------------------------------
 (add-to-list 'load-path (expand-file-name "lisp/" user-emacs-directory))
 (add-to-list 'load-path (expand-file-name "lisp/org/" user-emacs-directory))
+(add-to-list 'load-path (expand-file-name "lisp/browsel/" user-emacs-directory))
 (require 'package-setup)
 
 ;;; --- core editor / UI defaults ------------------------------------------
@@ -77,6 +78,7 @@
 (require 'dashboard)
 (require 'dictation)
 (require 'locked-mode)
+(require 'browsel-setup)
 
 ;;; --- reload config -------------------------------------------------------
 ;; Force-reloads init.el plus every lisp/ module so edits anywhere in the
@@ -103,7 +105,8 @@
                      ("eshell-conf" . "lisp/")
                      ("dashboard" . "lisp/")
                      ("dictation" . "lisp/")
-                     ("locked-mode" . "lisp/")))
+                     ("locked-mode" . "lisp/")
+                     ("browsel-setup" . "lisp/")))
     (load-file (expand-file-name (concat (cdr file) (car file) ".el")
                                  user-emacs-directory)))
   (message "Forge config reloaded."))

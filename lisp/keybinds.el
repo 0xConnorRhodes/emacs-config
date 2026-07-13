@@ -26,6 +26,7 @@
 (declare-function meow-end-kmacro         "meow-command")
 (declare-function meow-escape-or-normal-modal "meow-command")
 (declare-function eldoc-doc-buffer        "eldoc")
+(declare-function browsel-gemini-send     "browsel-gemini" (url))
 ;; Dired/Dirvish ijkl motion helpers (defined in dired-setup.el, loaded first).
 (declare-function me/dired-enter          "dired-setup")
 (declare-function me/dired-up             "dired-setup")
@@ -373,7 +374,11 @@ Ends the current recording if one is in progress; otherwise starts one."
    '("b P" . bookmark-save)
    '("b D" . bookmark-delete)
    '("RET" . bookmark-jump)
-   '("o b" . browse-url-of-file)
+    '("o b" . browse-url-of-file)
+       ;; browsel-gemini: send the region (or buffer) + a prompt to a
+       ;; Gemini tab.  Picker asks for the gem (or `C-u' to skip and use
+       ;; the default app).
+       '("g s" . browsel-gemini-send)
        '("C" . org-capture)
        '("m t" . me/new-meeting-note)
        '("m m" . me/new-quick-note)
