@@ -34,6 +34,7 @@
 (defvar meow-char-thing-table)
 (defvar meow-replace-state-name-list)
 (defvar meow-use-clipboard)
+(defvar meow-use-cursor-position-hack)
 (defvar meow-selection-command-fallback)
 (defvar meow-keypad-meta-prefix)
 (defvar meow-expand-exclude-mode-list)
@@ -429,6 +430,14 @@ Ends the current recording if one is in progress; otherwise starts one."
   :vc (:url "https://github.com/meow-edit/meow" :branch "master" :rev :latest)
   :demand t
   :config
+  ;; Vim-style "cursor sits ON a character" model.  Without this, point
+  ;; stays between characters (Emacs default) so `meow-append' (our `d')
+  ;; inserts BEFORE the character the block cursor is on, forcing an
+  ;; extra `l' first.  With this on, `d' alone appends after the char,
+  ;; matching Vim's `a'.  Meow gates several motions on this same flag
+  ;; (meow-right/left-expand, redisplay highlighting) so the whole
+  ;; cursor model becomes Vim-consistent.  See VIM_COMPARISON.org.
+  (setq meow-use-cursor-position-hack t)
   ;; meow-save / meow-kill by default only touch the kill-ring:
   ;; meow-save binds `select-enable-clipboard' to `meow-use-clipboard'
   ;; around `kill-ring-save', and this var defaults to nil.  Set it t so
