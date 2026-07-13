@@ -61,9 +61,12 @@ the active buffer is remote (TRAMP)."
 Always creates a new session (never reuses an existing `*eshell*'
 buffer), so each call gives an independent shell.  Passes the
 non-numeric prefix arg through to `eshell', which makes it call
-`generate-new-buffer' instead of reusing the default `*eshell*'."
+`generate-new-buffer' instead of reusing the default `*eshell*'.
+`default-directory' is forced local so the shell always starts on
+this machine even when the active buffer is remote (TRAMP)."
   (interactive)
-  (eshell '(4)))
+  (let ((default-directory (expand-file-name "~/")))
+    (eshell '(4))))
 
 (defun me/ghostel-local-exec (buf-name program &optional args)
   "Open a fresh Ghostel buffer BUF-NAME and run PROGRAM with ARGS in it.
