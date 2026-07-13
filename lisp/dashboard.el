@@ -87,7 +87,7 @@ is left intact."
                       ("Find File"           (me/dashboard--launch 'find-file)                          "f")
                       ("Recent Files"        (me/dashboard--launch 'recentf-open-files)                 "r")
                       ("New Buffer"          (me/dashboard--launch 'me/dashboard-new-buffer)            "n")
-                      ("Dired (home)"        (me/dashboard--launch (lambda () (dired "~")))             "t")
+                      ("Dired (home)"        (me/dashboard--launch (lambda () (dired "~")))             "h")
                       ("Open Config"         (me/dashboard--launch (lambda () (find-file user-init-file))) "c"))))))
 
   ;; Show the dashboard on startup instead of *scratch*, but only when no
