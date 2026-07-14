@@ -183,6 +183,9 @@ even on the reuse path."
                         (buffer-live-p me/dired-eshell-return))
                    me/dired-eshell-return)))
          (buf (apply orig-fn args)))
+    (message "dired-eshell advice: origin=%S buf=%S cur-mode=%S"
+             origin buf
+             (and buf (buffer-local-value 'major-mode buf)))
     (when (and origin (buffer-live-p buf))
       (with-current-buffer buf
         (setq me/dired-eshell-return origin)))
@@ -199,6 +202,8 @@ behave exactly like the default `q' (`dirvish-quit')."
   (let ((eshell-buf (and (buffer-live-p me/dired-eshell-return)
                          me/dired-eshell-return))
         (dir default-directory))
+    (message "dired-quit: eshell-return=%S dir=%S dirvish-curr=%S"
+             me/dired-eshell-return dir (and (fboundp 'dirvish-curr) (dirvish-curr)))
     (if (and eshell-buf (file-directory-p dir))
         (progn
           (if (dirvish-curr) (dirvish-quit) (quit-window))
@@ -257,6 +262,10 @@ behave exactly like the default `q' (`dirvish-quit')."
   ;; in :init above) so it is the OUTERMOST :around on `dired-noselect'
   ;; and runs even when Dirvish reuses an existing buffer — see the
   ;; comment block near `me/dired-eshell-return' for the full rationale.
+  ;; Remove first in case of config reload (advice-add on already-present
+  ;; advice re-orders it to outermost, but explicit remove+re-add is
+  ;; unambiguous and survives any future nadvice behavior change).
+  (advice-remove 'dired-noselect #'me/dired-noselect-remember-eshell)
   (advice-add 'dired-noselect :around #'me/dired-noselect-remember-eshell)
   :bind
   ;; Dirvish inherits `dired-mode-map', so these apply in every Dired
