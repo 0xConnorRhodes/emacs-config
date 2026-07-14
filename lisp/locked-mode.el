@@ -34,8 +34,9 @@
 ;;;     it uses a blacklist (`self-insert-command', `ghostel-semi-char-mode',
 ;;;     any `ghostel*-send*'); in meow INSERT state it switches to a strict
 ;;;     whitelist that allows only exit commands (escape, s-k), the lock
-;;;     toggle (s-l), and mouse / wheel scrolling — so you can enter insert
-;;;     to scroll a TUI with the mouse but cannot type.  See
+;;;     toggle (s-l), buffer cycling (s-u/s-o), windmove (C-ijkl), splits
+;;;     (s-M-ijkl), and mouse / wheel scrolling — so you can navigate away
+;;;     from or scroll a locked TUI but cannot type.  See
 ;;;     `me/locked--guard'.
 ;;;
 ;;; Navigating away from a locked buffer (meow stays on, so all of these
@@ -56,9 +57,10 @@
 ;;;
 ;;; Note that it is possible to enter insert mode while a buffer is locked.
 ;;; This is intentional: it lets you scroll a TUI (e.g. opencode in a ghostel
-;;; terminal) with the mouse.  However, NO typing is permitted in insert state
-;;; on a locked buffer — `me/locked--guard' enforces a whitelist that allows
-;;; only exit commands (escape, s-k), the lock toggle (s-l), and mouse /
+;;; terminal) with the mouse and navigate away (s-u/s-o buffer cycling, C-ijkl
+;;; windmove, s-M-ijkl splits, s-l lock toggle).  However, NO typing is
+;;; permitted in insert state on a locked buffer — `me/locked--guard' enforces
+;;; a whitelist that allows only those navigation / exit commands and mouse /
 ;;; wheel scroll commands.  Everything else (letters, RET, paste, ...) is
 ;;; swallowed so nothing can reach the process.
 
@@ -134,9 +136,10 @@ sync; a pre-command backstop blocks any `self-insert-command' or
 `ghostel*-send*' command as defense in depth.
 
 You can still enter insert mode (e.g. with e) to scroll a TUI with the
-mouse, but the insert-state guard swallows ALL typing — only exit keys
-(escape, s-k), the lock toggle (s-l), and mouse / wheel scrolling pass
-through.  Nothing can be typed into a locked buffer.
+mouse or navigate away, but the insert-state guard swallows ALL typing —
+only exit keys (escape, s-k), the lock toggle (s-l), buffer cycling
+(s-u/s-o), windmove (C-ijkl), splits (s-M-ijkl), and mouse / wheel
+scrolling pass through.  Nothing can be typed into a locked buffer.
 
 Unlock with `s-l'.  The mode-line shows a red \" L \" block while active.
 
@@ -230,18 +233,31 @@ insert state a stricter whitelist applies — see
 
 (defun me/locked--insert-allowed-p (cmd)
   "Return non-nil if CMD may run in meow INSERT state in a locked buffer.
-Insert state on a locked buffer exists solely for mouse-scrolling a TUI
-(e.g. opencode running in a ghostel terminal); no typing is permitted.
+Insert state on a locked buffer exists for mouse-scrolling a TUI and for
+navigating away (buffer cycling, windmove, splits); no typing is permitted.
 Allowed commands:
   - Exit insert state: `meow-insert-exit' (escape),
     `meow-escape-or-normal-modal' (s-k)
   - Toggle the lock: `me/locked-toggle' (s-l)
+  - Buffer cycling: `previous-buffer' (s-u), `next-buffer' (s-o)
+  - Windmove: `windmove-up/down/left/right' (C-i/k/j/l, every state)
+  - Splits: `me/split-above/below/left/right' (s-M-i/k/j/l, every state)
   - `keyboard-quit', `ignore', nil
   - Any mouse / wheel / scroll command (by name)
 Everything else is swallowed by `me/locked--guard'."
   (or (memq cmd '(meow-insert-exit
                   meow-escape-or-normal-modal
                   me/locked-toggle
+                  previous-buffer
+                  next-buffer
+                  windmove-up
+                  windmove-down
+                  windmove-left
+                  windmove-right
+                  me/split-above
+                  me/split-below
+                  me/split-left
+                  me/split-right
                   keyboard-quit
                   ignore
                   nil))
@@ -254,12 +270,14 @@ Everything else is swallowed by `me/locked--guard'."
 Runs buffer-locally (installed by `me/locked-mode').
 
 In meow INSERT state a whitelist applies: only commands that exit
-insert state (escape / s-k), toggle the lock (s-l), quit, or handle
-mouse / wheel scrolling are allowed.  Every other command — including
-`self-insert-command', `ghostel-readonly-exit-and-send' (which ghostel
-binds via `ghostel-readonly-fast-exit'), and any `ghostel*-send*'
-command — is rewritten to `ignore' so nothing reaches the process.
-This means you can enter insert mode to scroll a TUI with the mouse,
+insert state (escape / s-k), toggle the lock (s-l), cycle buffers
+(s-u / s-o), move between windows (C-ijkl windmove), create splits
+(s-M-ijkl), quit, or handle mouse / wheel scrolling are allowed.
+Every other command — including `self-insert-command',
+`ghostel-readonly-exit-and-send' (which ghostel binds via
+`ghostel-readonly-fast-exit'), and any `ghostel*-send*' command — is
+rewritten to `ignore' so nothing reaches the process.  This means you
+can enter insert mode to scroll a TUI with the mouse or navigate away,
 but you cannot type.
 
 In other meow states the original input-sending blacklist applies:
