@@ -23,7 +23,7 @@
 (declare-function dired-up-directory  "dired")
 (declare-function dired-noselect      "dired")
 (declare-function eshell/cd           "eshell" (&optional arg))
-(declare-function eshell-emit-prompt  "esh-mode")
+(declare-function eshell-send-input   "esh-mode" (&optional use-last-command-diff proc))
 (defvar dirvish-attributes)
 (defvar dirvish-side-attributes)
 (defvar dirvish-mode-line-format)
@@ -208,19 +208,16 @@ behave exactly like the default `q' (`dirvish-quit')."
                 (select-window (get-buffer-window eshell-buf))
               (switch-to-buffer eshell-buf))
             (with-current-buffer eshell-buf
-              (eshell/cd dir)
-              ;; Refresh the prompt so the new directory is visible.
-              ;; `eshell/cd' changes `default-directory' but the old
-              ;; prompt text in the buffer still shows the previous
-              ;; directory until a new prompt is emitted.  Insert a
-              ;; newline first so the new prompt lands on its own line
-              ;; rather than being appended after the old one.
-              (when (fboundp 'eshell-emit-prompt)
-                (goto-char (point-max))
-                (let ((inhibit-read-only t))
-                  (delete-region (line-beginning-position) (point-max)))
-                (eshell-emit-prompt)
-                (goto-char (point-max))))
+              ;; cd via eshell's own command pipeline so the prompt,
+              ;; history, and all markers are handled correctly.  Calling
+              ;; `eshell/cd' directly works but leaves the old prompt text
+              ;; in the buffer; `eshell-emit-prompt' after a manual delete
+              ;; is fragile (marker/narrowing interactions).  Simulating
+              ;; user input goes through the normal flow and emits a clean
+              ;; new prompt on its own line.
+              (goto-char (point-max))
+              (insert (format "cd \"%s\"" (expand-file-name dir)))
+              (eshell-send-input))
             (message "Eshell: %s" dir)))
       (if (dirvish-curr) (dirvish-quit) (quit-window)))))
 
