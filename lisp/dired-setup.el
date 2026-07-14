@@ -142,17 +142,26 @@ needs no `--dired')."
 ;;; --- return to Eshell on `q' ----------------------------------------------
 ;; When Dired is launched from an Eshell buffer, `q' should pop back to
 ;; that Eshell — cd'd to wherever Dired ended up — instead of just closing
-;; the buffer.  Every Dired entry point funnels through `dired-noselect'
-;; (advised by `dirvish-dired-noselect-a'), so an :around advice on it
-;; captures the originating Eshell buffer and stores it buffer-locally in
-;; the new Dired buffer.  Intra-Dired navigation (descend / parent /
-;; quick-access) calls `dired-noselect' again with a Dired buffer current,
-;; so the origin is *inherited* in that case — the return link survives
-;; moving between directories.  Pressing `q' then quits the Dirvish
-;; session (which restores the pre-Dired window config that showed the
-;; Eshell), focuses the Eshell buffer, and cd's it to Dired's final
-;; directory.  When Dired wasn't opened from Eshell, `q' quits exactly as
-;; before (`dirvish-quit').
+;; the buffer.  Every Dired entry point funnels through `dired-noselect',
+;; which Dirvish wraps with `dirvish-dired-noselect-a' (an :around advice
+;; that may *reuse* an existing Dired buffer for the directory instead of
+;; calling the real `dired-noselect').  For the origin capture to fire on
+;; every launch — including the reuse path — this advice must be the
+;; OUTERMOST :around on `dired-noselect', so it is installed *after*
+;; `dirvish-override-dired-mode' adds its own (in the `:config' of the
+;; `use-package dirvish' form below).  nadvice makes the most-recently
+;; added :around advice the outermost, so a top-level `advice-add' here
+;; (which runs before the `use-package' form) would be the *innermost* and
+;; get skipped whenever Dirvish reuses a buffer — leaving
+;; `me/dired-eshell-return' unset and `q' behaving like a plain quit.
+;;
+;; When the current buffer is an Eshell buffer, it is the origin.  When the
+;; current buffer is itself a Dired buffer (descend / parent / quick-access),
+;; the origin is *inherited* so the return link survives moving between
+;; directories.  Pressing `q' then quits the Dirvish session (which restores
+;; the pre-Dired window config that showed the Eshell), focuses the Eshell
+;; buffer, and cd's it to Dired's final directory.  When Dired wasn't opened
+;; from Eshell, `q' quits exactly as before (`dirvish-quit').
 (defvar-local me/dired-eshell-return nil
   "Eshell buffer to return to on `q', or nil for the default quit.
 Set by `me/dired-noselect-remember-eshell' when Dired is launched
@@ -160,11 +169,14 @@ from an Eshell buffer, and inherited across intra-Dired navigation.")
 
 (defun me/dired-noselect-remember-eshell (orig-fn &rest args)
   "Remember the Eshell buffer Dired was launched from, if any.
-ORIG-FN is `dired-noselect'; ARGS are its arguments.  When the
-current buffer is an Eshell buffer, store it in the resulting Dired
-buffer's `me/dired-eshell-return'.  When the current buffer is itself
-a Dired buffer (descend / parent / quick-access), inherit its origin
-so the return link survives moving between directories."
+ORIG-FN is the next advice in the chain (Dirvish's
+`dirvish-dired-noselect-a' wrapping the real `dired-noselect'); ARGS
+are its arguments.  Captures the origin *before* calling ORIG-FN (so
+`current-buffer' is still the caller's), then stamps it into the
+buffer ORIG-FN returns — whether that buffer is newly created or
+reused from an existing Dirvish session root.  Installed as the
+outermost :around advice (see the comment block above) so it runs
+even on the reuse path."
   (let* ((origin (cond
                   ((derived-mode-p 'eshell-mode) (current-buffer))
                   ((and (derived-mode-p 'dired-mode)
@@ -175,7 +187,6 @@ so the return link survives moving between directories."
       (with-current-buffer buf
         (setq me/dired-eshell-return origin)))
     buf))
-(advice-add 'dired-noselect :around #'me/dired-noselect-remember-eshell)
 
 (defun me/dired-quit ()
   "Quit Dired, returning to the launching Eshell buffer when one is set.
@@ -241,6 +252,12 @@ behave exactly like the default `q' (`dirvish-quit')."
   ;; Directory previews: show only filenames, not permissions/times/sizes.
   ;; Overrides the built-in `dirvish-dired-dp' which reuses the main `-l' switches.
   (defalias 'dirvish-dired-dp #'me/dirvish-dired-dp-clean)
+  ;; Install the Eshell-origin advice *after* Dirvish's own
+  ;; `dirvish-dired-noselect-a' (added by `dirvish-override-dired-mode'
+  ;; in :init above) so it is the OUTERMOST :around on `dired-noselect'
+  ;; and runs even when Dirvish reuses an existing buffer — see the
+  ;; comment block near `me/dired-eshell-return' for the full rationale.
+  (advice-add 'dired-noselect :around #'me/dired-noselect-remember-eshell)
   :bind
   ;; Dirvish inherits `dired-mode-map', so these apply in every Dired
   ;; buffer.  The ijkl motion keys (i/k/j/l) are bound in
