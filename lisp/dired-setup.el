@@ -23,6 +23,7 @@
 (declare-function dired-up-directory  "dired")
 (declare-function dired-noselect      "dired")
 (declare-function eshell/cd           "eshell" (&optional arg))
+(declare-function eshell-emit-prompt  "esh-mode")
 (defvar dirvish-attributes)
 (defvar dirvish-side-attributes)
 (defvar dirvish-mode-line-format)
@@ -183,9 +184,6 @@ even on the reuse path."
                         (buffer-live-p me/dired-eshell-return))
                    me/dired-eshell-return)))
          (buf (apply orig-fn args)))
-    (message "dired-eshell advice: origin=%S buf=%S cur-mode=%S"
-             origin buf
-             (and buf (buffer-local-value 'major-mode buf)))
     (when (and origin (buffer-live-p buf))
       (with-current-buffer buf
         (setq me/dired-eshell-return origin)))
@@ -202,8 +200,6 @@ behave exactly like the default `q' (`dirvish-quit')."
   (let ((eshell-buf (and (buffer-live-p me/dired-eshell-return)
                          me/dired-eshell-return))
         (dir default-directory))
-    (message "dired-quit: eshell-return=%S dir=%S dirvish-curr=%S"
-             me/dired-eshell-return dir (and (fboundp 'dirvish-curr) (dirvish-curr)))
     (if (and eshell-buf (file-directory-p dir))
         (progn
           (if (dirvish-curr) (dirvish-quit) (quit-window))
@@ -212,7 +208,20 @@ behave exactly like the default `q' (`dirvish-quit')."
                 (select-window (get-buffer-window eshell-buf))
               (switch-to-buffer eshell-buf))
             (with-current-buffer eshell-buf
-              (eshell/cd dir))
+              (eshell/cd dir)
+              ;; Refresh the prompt so the new directory is visible.
+              ;; `eshell/cd' changes `default-directory' but the old
+              ;; prompt text in the buffer still shows the previous
+              ;; directory until a new prompt is emitted.
+              (when (fboundp 'eshell-emit-prompt)
+                (goto-char (point-max))
+                (let ((inhibit-read-only t)
+                      (start (or (and (boundp 'eshell-last-output-end)
+                                      (marker-position eshell-last-output-end))
+                                 (line-beginning-position))))
+                  (delete-region start (point-max)))
+                (eshell-emit-prompt)
+                (goto-char (point-max))))
             (message "Eshell: %s" dir)))
       (if (dirvish-curr) (dirvish-quit) (quit-window)))))
 
