@@ -108,7 +108,13 @@
                      ("dashboard" . "lisp/")
                      ("dictation" . "lisp/")
                      ("locked-mode" . "lisp/")
-                     ("browsel-setup" . "lisp/")))
+                     ("browsel-setup" . "lisp/")
+                     ;; browsel-setup does (require 'browsel-common), which is
+                     ;; a no-op once the feature is in `features' — so the
+                     ;; defconst/defun updates never land on reload.  Force
+                     ;; load-file the personal backends directly.
+                     ("browsel-common" . "lisp/browsel/")
+                     ("browsel-gemini" . "lisp/browsel/")))
     (load-file (expand-file-name (concat (cdr file) (car file) ".el")
                                  user-emacs-directory)))
   (message "Forge config reloaded."))
@@ -117,6 +123,7 @@
  ;; If you edit it by hand, you could mess it up, so be careful.
  ;; Your init file should contain only one such instance.
  ;; If there is more than one, they won't work right.
+ '(org-fold-catch-invisible-edits 'show-and-error nil nil "Customized with use-package org")
  '(package-selected-packages nil))
 (custom-set-faces
  ;; custom-set-faces was added by Custom.
