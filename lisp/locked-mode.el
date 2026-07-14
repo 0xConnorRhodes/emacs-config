@@ -30,11 +30,13 @@
 ;;;     are detached for the duration, so entering meow insert cannot reopen
 ;;;     the PTY.  Both are restored on unlock.
 ;;;   - A buffer-local `pre-command-hook' backstop neutralizes any command
-;;;     that would send input to the process — `self-insert-command' and any
-;;;     `ghostel*-send*' command (e.g. `ghostel--send-event',
-;;;     `ghostel-send-string') — so even if an input mode is somehow
-;;;     reactivated nothing reaches the PTY.  This also covers non-terminal
-;;;     buffers (you simply cannot type into a locked buffer).
+;;;     that would send input to the process.  In meow NORMAL / MOTION states
+;;;     it uses a blacklist (`self-insert-command', `ghostel-semi-char-mode',
+;;;     any `ghostel*-send*'); in meow INSERT state it switches to a strict
+;;;     whitelist that allows only exit commands (escape, s-k), the lock
+;;;     toggle (s-l), and mouse / wheel scrolling — so you can enter insert
+;;;     to scroll a TUI with the mouse but cannot type.  See
+;;;     `me/locked--guard'.
 ;;;
 ;;; Navigating away from a locked buffer (meow stays on, so all of these
 ;;; work; bound in keybinds.el / windows-setup.el):
@@ -52,7 +54,13 @@
 ;;;   s-l  — toggle locked mode from anywhere (normal / motion / insert,
 ;;;          including a ghostel terminal in insert state)
 ;;;
-;;; Note that it is possible to enter insert mode while a buffer is locked. This is intentional. It allows for scrolling within an open code buffer while it is still locked from other input.
+;;; Note that it is possible to enter insert mode while a buffer is locked.
+;;; This is intentional: it lets you scroll a TUI (e.g. opencode in a ghostel
+;;; terminal) with the mouse.  However, NO typing is permitted in insert state
+;;; on a locked buffer — `me/locked--guard' enforces a whitelist that allows
+;;; only exit commands (escape, s-k), the lock toggle (s-l), and mouse /
+;;; wheel scroll commands.  Everything else (letters, RET, paste, ...) is
+;;; swallowed so nothing can reach the process.
 
 ;;; Code:
 
@@ -64,6 +72,9 @@
 ;; Meow's state keymap variables and insert hooks (defined when meow loads).
 ;; Declared as silent free vars so byte-compilation is warning-free; the
 ;; bindings are installed at runtime under `with-eval-after-load' below.
+(defvar meow-mode)
+(defvar meow-normal-mode)
+(defvar meow-insert-mode)
 (defvar meow-normal-state-keymap)
 (defvar meow-motion-state-keymap)
 (defvar meow-insert-state-keymap)
@@ -122,6 +133,11 @@ by forcing `ghostel-emacs-mode' and detaching the insert->semi-char
 sync; a pre-command backstop blocks any `self-insert-command' or
 `ghostel*-send*' command as defense in depth.
 
+You can still enter insert mode (e.g. with e) to scroll a TUI with the
+mouse, but the insert-state guard swallows ALL typing — only exit keys
+(escape, s-k), the lock toggle (s-l), and mouse / wheel scrolling pass
+through.  Nothing can be typed into a locked buffer.
+
 Unlock with `s-l'.  The mode-line shows a red \" L \" block while active.
 
 \\{me/locked-mode-map}"
@@ -152,9 +168,11 @@ Unlock with `s-l'.  The mode-line shows a red \" L \" block while active.
 ;; detach the buffer-local meow-sync hooks installed by `me/ghostel-meow-sync'
 ;; (terminal.el) so that entering meow insert can't switch it back to
 ;; semi-char.  (2) A `pre-command-hook' backstop (`me/locked--guard') catches
-;; any input-sending command regardless of input mode, covering both terminal
-;; send paths (`ghostel*-send*') and plain `self-insert-command' in ordinary
-;; buffers.  Layer (2) alone would suffice, but layer (1) is the clean
+;; any input-sending command regardless of input mode.  In NORMAL / MOTION
+;; states it uses a blacklist (`self-insert-command', `ghostel*-send*'); in
+;; INSERT state it uses a strict whitelist (exits, lock toggle, mouse scroll
+;; only) so that entering insert to scroll a TUI cannot leak a keystroke to
+;; the process.  Layer (2) alone would suffice, but layer (1) is the clean
 ;; intent-revealing path and keeps the buffer's cursor/input-mode consistent
 ;; while locked.
 
@@ -200,19 +218,63 @@ insert state, reopen semi-char (the normal typing mode)."
       (ghostel-semi-char-mode))))
 
 (defun me/locked--send-input-p (cmd)
-  "Return non-nil if CMD would send input to the buffer's process."
+  "Return non-nil if CMD would send input to the buffer's process.
+Used by `me/locked--guard' for meow states other than insert (in
+insert state a stricter whitelist applies — see
+`me/locked--insert-allowed-p')."
   (or (eq cmd 'self-insert-command)
       (eq cmd 'ghostel-semi-char-mode)       ; would unseal the PTY
       (and (symbolp cmd)
            ;; ghostel--send-event, ghostel-send-string, ghostel--send-raw, ...
            (string-match-p "\\`ghostel.*send" (symbol-name cmd)))))
 
+(defun me/locked--insert-allowed-p (cmd)
+  "Return non-nil if CMD may run in meow INSERT state in a locked buffer.
+Insert state on a locked buffer exists solely for mouse-scrolling a TUI
+(e.g. opencode running in a ghostel terminal); no typing is permitted.
+Allowed commands:
+  - Exit insert state: `meow-insert-exit' (escape),
+    `meow-escape-or-normal-modal' (s-k)
+  - Toggle the lock: `me/locked-toggle' (s-l)
+  - `keyboard-quit', `ignore', nil
+  - Any mouse / wheel / scroll command (by name)
+Everything else is swallowed by `me/locked--guard'."
+  (or (memq cmd '(meow-insert-exit
+                  meow-escape-or-normal-modal
+                  me/locked-toggle
+                  keyboard-quit
+                  ignore
+                  nil))
+      (let ((name (and (symbolp cmd) (symbol-name cmd))))
+        (and name
+             (string-match-p "\\(?:mouse\\|mwheel\\|scroll\\)" name)))))
+
 (defun me/locked--guard ()
-  "Pre-command hook: neutralize input-sending commands in a locked buffer.
-Runs buffer-locally (installed by `me/locked-mode').  Rewrites
-`this-command' to `ignore' so the original command never executes."
-  (when (me/locked--send-input-p this-command)
-    (setq this-command 'ignore)))
+  "Pre-command hook: neutralize commands in a locked buffer.
+Runs buffer-locally (installed by `me/locked-mode').
+
+In meow INSERT state a whitelist applies: only commands that exit
+insert state (escape / s-k), toggle the lock (s-l), quit, or handle
+mouse / wheel scrolling are allowed.  Every other command — including
+`self-insert-command', `ghostel-readonly-exit-and-send' (which ghostel
+binds via `ghostel-readonly-fast-exit'), and any `ghostel*-send*'
+command — is rewritten to `ignore' so nothing reaches the process.
+This means you can enter insert mode to scroll a TUI with the mouse,
+but you cannot type.
+
+In other meow states the original input-sending blacklist applies:
+`self-insert-command', `ghostel-semi-char-mode', and any
+`ghostel*-send*' command is neutralized."
+  (cond
+   ;; Insert state: whitelist mode — block everything except exits,
+   ;; lock toggle, and mouse / wheel scrolling.
+   ((and (bound-and-true-p meow-mode)
+         (bound-and-true-p meow-insert-mode))
+    (unless (me/locked--insert-allowed-p this-command)
+      (setq this-command 'ignore)))
+   ;; All other states: original blacklist guard.
+   ((me/locked--send-input-p this-command)
+    (setq this-command 'ignore))))
 
 ;;; --- kill protection ------------------------------------------------------
 (defun me/locked--block-kill ()
