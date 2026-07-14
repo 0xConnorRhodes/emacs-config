@@ -212,14 +212,13 @@ behave exactly like the default `q' (`dirvish-quit')."
               ;; Refresh the prompt so the new directory is visible.
               ;; `eshell/cd' changes `default-directory' but the old
               ;; prompt text in the buffer still shows the previous
-              ;; directory until a new prompt is emitted.
+              ;; directory until a new prompt is emitted.  Insert a
+              ;; newline first so the new prompt lands on its own line
+              ;; rather than being appended after the old one.
               (when (fboundp 'eshell-emit-prompt)
                 (goto-char (point-max))
-                (let ((inhibit-read-only t)
-                      (start (or (and (boundp 'eshell-last-output-end)
-                                      (marker-position eshell-last-output-end))
-                                 (line-beginning-position))))
-                  (delete-region start (point-max)))
+                (let ((inhibit-read-only t))
+                  (delete-region (line-beginning-position) (point-max)))
                 (eshell-emit-prompt)
                 (goto-char (point-max))))
             (message "Eshell: %s" dir)))
