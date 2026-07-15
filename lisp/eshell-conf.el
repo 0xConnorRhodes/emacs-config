@@ -164,6 +164,55 @@ was surfacing non-zoxide paths."
 (declare-function pcomplete-entries                "pcomplete" (&optional regexp predicate))
 (declare-function file-attribute-type              "files")
 
+(defvar my/pcomplete-rsync-connection-timeout 6
+  "Seconds to wait for a bare SSH login session before giving up.
+`tramp-connection-timeout' does NOT bound this: TRAMP's shell-prompt
+wait is a synchronous C-level read that ignores Lisp timers entirely,
+so a host whose login shell never produces a prompt (e.g. a shell
+that execs into something needing a real tty — see
+learnings/eshell-pcomplete-remote-rsync-via-tramp.md) hangs Emacs
+solid no matter what `tramp-connection-timeout' is set to. Instead we
+pre-flight the host with a plain (non-TRAMP) subprocess, polling
+`accept-process-output' against a hard deadline and killing it if
+exceeded — that poll loop reliably respects the deadline because nothing
+here is inside TRAMP's synchronous wait.")
+
+(defvar my/pcomplete-rsync-responsive-cache (make-hash-table :test #'equal)
+  "Host -> (verdict . probed-at-time) cache for
+`my/pcomplete-rsync-host-responsive-p'.")
+
+(defvar my/pcomplete-rsync-cache-ttl 60
+  "Seconds a cached liveness verdict stays valid.")
+
+(defun my/pcomplete-rsync-host-responsive-p (host)
+  "Non-blocking check that a bare SSH login session to HOST comes up.
+Spawns `ssh HOST' with no remote command (mirroring how TRAMP opens
+its login session) and polls for it to exit within
+`my/pcomplete-rsync-connection-timeout' seconds. Returns t if it exits
+in time, nil if it has to be killed after the deadline. Cached for
+`my/pcomplete-rsync-cache-ttl' seconds per host so repeated TAB presses
+don't re-probe every time."
+  (let ((cached (gethash host my/pcomplete-rsync-responsive-cache)))
+    (if (and cached (< (- (float-time) (cdr cached)) my/pcomplete-rsync-cache-ttl))
+        (car cached)
+      (let* ((proc (make-process :name "rsync-tramp-probe" :buffer nil :noquery t
+                                  :command (list "ssh" "-o" "BatchMode=yes"
+                                                 "-o" (format "ConnectTimeout=%d"
+                                                              my/pcomplete-rsync-connection-timeout)
+                                                 "-o" "ControlMaster=no" host)))
+             (deadline (+ (float-time) my/pcomplete-rsync-connection-timeout))
+             responsive)
+        (process-send-eof proc)
+        (while (and (process-live-p proc) (< (float-time) deadline))
+          (accept-process-output proc 0.2))
+        (setq responsive (not (process-live-p proc)))
+        (unless responsive
+          (kill-process proc)
+          (message "rsync completion: %s's login shell didn't respond in %ds, skipping remote completion"
+                   host my/pcomplete-rsync-connection-timeout))
+        (puthash host (cons responsive (float-time)) my/pcomplete-rsync-responsive-cache)
+        responsive))))
+
 (defun my/pcomplete-rsync-arg ()
   "Candidates for the rsync argument currently being completed.
 A `[user@]host:path' marker switches to remote completion over SSH
@@ -177,15 +226,19 @@ and destinations complete as usual."
                         (file-name-directory path)))
                (listdir (concat "/ssh:" host ":" dir))
                out)
-          (dolist (entry (condition-case nil
-                             (directory-files-and-attributes listdir)
-                           (file-error nil)))
-            (let ((name (car entry))
-                  (attrs (cdr entry)))
-              (unless (member name '("." ".."))
-                (push (concat host ":" dir name
-                              (and (eq t (file-attribute-type attrs)) "/"))
-                      out))))
+          (when (my/pcomplete-rsync-host-responsive-p host)
+            (dolist (entry (condition-case err
+                               (directory-files-and-attributes listdir)
+                             (error
+                              (message "rsync completion: %s unreachable (%s)"
+                                       host (error-message-string err))
+                              nil)))
+              (let ((name (car entry))
+                    (attrs (cdr entry)))
+                (unless (member name '("." ".."))
+                  (push (concat host ":" dir name
+                                (and (eq t (file-attribute-type attrs)) "/"))
+                        out)))))
           (nreverse out))
       (pcomplete-entries))))
 
