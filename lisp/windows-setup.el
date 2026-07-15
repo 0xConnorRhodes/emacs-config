@@ -114,7 +114,7 @@ No-op when there is only one window and one buffer left."
    (t (message "Last buffer; nothing to close."))))
 
 ;;; --- zoom toggle (Cmd+E) --------------------------------------------------
-;; Mirrors the Snacks zen zoom bound to <D-e> in nvim: the first press
+;; Zoom toggle (Cmd+E): the first press
 ;; maximizes the selected window by deleting the others (after stashing
 ;; the prior layout); the second restores it. `current-window-configuration'
 ;; / `set-window-configuration' capture and rebuild a whole frame's

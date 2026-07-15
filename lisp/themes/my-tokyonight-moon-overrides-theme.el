@@ -4,8 +4,8 @@
 ;;; base theme; auto-disabled when switching to a theme with no matching
 ;;; override.
 ;;;
-;;; Colors are folke's `rainbow' array from tokyonight.nvim's
-;;; lua/tokyonight/colors/init.lua (line 68-77):
+;;; Colors are folke's `rainbow' array from the tokyonight theme's
+;;; colors/init.lua (line 68-77):
 ;;;   { blue yellow green teal magenta purple orange red }
 ;;; Backgrounds come from the 10%-blend formula in `my-themes-common'.
 
