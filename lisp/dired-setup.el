@@ -29,6 +29,14 @@
 (when me/gls-available
   (setq insert-directory-program "gls"))
 
+;;; --- display tweaks --------------------------------------------------------
+;; Abbreviate the user's home directory as `~' in directory names shown by
+;; Dired (and anywhere else `directory-abbrev-alist' is consulted).  The
+;; regexp matches the literal expanded home path so it works regardless of
+;; platform (macOS `/Users/<user>', Linux `/home/<user>', etc.).
+(setq directory-abbrev-alist
+      `((,(concat "\\`" (regexp-quote (expand-file-name "~"))) . "~")))
+
 ;;; --- Dired (built-in) ------------------------------------------------------
 ;; `dired' is a built-in feature, so :custom / :config apply immediately.
 (use-package dired
@@ -40,6 +48,8 @@
      "-Al"))
   ;; Reuse a single Dired buffer instead of stacking one per directory.
   (dired-kill-when-opening-new-dired-buffer t)
+  ;; Suppress the "used / available" free-space line in Dired buffers.
+  (dired-free-space nil)
   :config
   ;; `dired-find-alternate-file' is disabled by default; enable it so a
   ;; directory can be opened in-place.
