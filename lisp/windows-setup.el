@@ -9,10 +9,6 @@
 (defvar meow-motion-state-keymap)
 (defvar eshell-mode-map)
 
-;; Dirvish session functions (loaded at runtime via use-package in
-;; dired-setup.el; declared here so byte-compilation doesn't warn).
-(declare-function dirvish-curr "dirvish")
-(declare-function dirvish-quit "dirvish")
 ;; Ghostel (loaded at runtime via use-package in terminal.el; not on
 ;; `load-path' during batch compilation).
 (declare-function ghostel-send-string "ghostel")
@@ -110,13 +106,9 @@ dired, dashboards) so terminal/eshell semantics aren't disturbed."
 ;; nothing.
 (defun me/close-window-or-buffer ()
   "Close current window if there are several; else kill current buffer.
-In a Dirvish session, quit the entire session (all panes, splits and
-buffers) instead of deleting a single window, which corrupts the
-layout.  No-op when there is only one window and one buffer left."
+No-op when there is only one window and one buffer left."
   (interactive)
   (cond
-   ((when-let* ((dv (dirvish-curr)))
-      (dirvish-quit)))
    ((not (one-window-p))           (delete-window))
    ((> (length (buffer-list)) 1)   (kill-buffer (current-buffer)))
    (t (message "Last buffer; nothing to close."))))
