@@ -59,6 +59,7 @@
 ;; then kills the buffer when it's non-nil.
 (with-eval-after-load 'em-term
   (add-to-list 'eshell-visual-commands "opencode")
+  (add-to-list 'eshell-visual-commands "claude")
   (add-to-list 'eshell-visual-commands "dvs")
   (add-to-list 'eshell-visual-commands "et")
   (add-to-list 'eshell-visual-commands "agy")

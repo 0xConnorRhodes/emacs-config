@@ -10,5 +10,6 @@
 alias d dired .
 alias e find-file $1
 alias oc opencode $*
+alias cld claude --dangerously-skip-permissions $*
 alias gu git pull
 alias gp git push
