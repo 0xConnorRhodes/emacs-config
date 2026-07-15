@@ -86,6 +86,14 @@
     (add-to-list 'exec-path dir)
     (setenv "PATH" (concat dir ":" (getenv "PATH")))))
 
+;; `scripts/bin' holds this repo's own CLI helpers. Add it to `exec-path'
+;; and PATH the same way as `~/.local/bin' above, so eshell can find them
+;; by bare name regardless of which machine/checkout this config runs on.
+(let ((dir (expand-file-name "~/code/example/scripts/bin")))
+  (when (file-directory-p dir)
+    (add-to-list 'exec-path dir)
+    (setenv "PATH" (concat dir ":" (getenv "PATH")))))
+
 ;;; --- zoxide: frequency-ranked directory jumping -------------------------
 ;; zoxide.el wraps the `zoxide' binary (installed via Homebrew on the
 ;; traveller — see hosts/traveller/setup.py).  Two eshell commands mirror the
