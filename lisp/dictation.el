@@ -121,8 +121,8 @@ number of jobs may be transcribing concurrently.")
   "Non-nil if the parakeet-mlx model snapshot is cached locally.
 `from_pretrained' loads it each dictation; if it's missing, HuggingFace
 tries to download it and its hf_xet backend deadlocks (semaphore hang) on
-this repo — hanging the editor mid-dictation.  This mirrors the guard in
-parakeet-dictate.nvim so a missing model surfaces a clear error instead."
+this repo — hanging the editor mid-dictation.  This guard surfaces a missing
+model as a clear error instead."
   (let* ((cache (or (getenv "HUGGINGFACE_HUB_CACHE")
                     (expand-file-name "hub"
                                       (or (getenv "HF_HOME")
@@ -419,8 +419,8 @@ ready)."
 ;; --- key binding -----------------------------------------------------------
 ;; `s-d' (Cmd-D for Dictate).  Works in any meow state: meow's state keymaps
 ;; only shadow keys they define explicitly, and `s-d' isn't among them, so it
-;; falls through to this global binding.  (nvim uses Cmd-O, but emacs uses
-;; s-o for `next-buffer'.)
+;; falls through to this global binding.  (emacs reserves `s-o' for
+;; `next-buffer', so dictation binds `s-d'.)
 (global-set-key (kbd "s-d") #'me/dictation-toggle)
 
 (provide 'dictation)
