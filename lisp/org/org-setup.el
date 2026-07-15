@@ -33,8 +33,7 @@
   (org-mode . (lambda () (setq line-spacing 0.15))))
 
 ;;; --- Meeting notes -------------------------------------------------------
-;; SPC m t creates a new meeting note under ~/notes/mt as an org file,
-;; adapted from the equivalent <leader>mt shortcut in the nvim config.
+;; SPC m t creates a new meeting note under ~/notes/mt as an org file.
 
 (defun me/slugify (string)
   "Convert STRING to a URL-friendly slug.
@@ -78,8 +77,7 @@ The note is saved as ~/notes/q/<yymmdd>-<hhmmss>.org, created empty."
     (find-file path)))
 
 ;;; --- Daily note ----------------------------------------------------------
-;; SPC m d opens today's daily note under ~/notes as an org file, adapted
-;; from the <leader>md shortcut in the nvim config. Re-opens the same file
+;; SPC m d opens today's daily note under ~/notes as an org file. Re-opens the same file
 ;; if pressed again the same day. A new daily note is seeded from the
 ;; daily-note-template.org file that lives alongside this module; the
 ;; template's section headings and starter bullets remain, leaving the

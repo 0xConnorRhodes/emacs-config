@@ -33,8 +33,7 @@ of hex strings, one per heading level (8 is conventional).
 Each level gets:
   - a bold foreground from COLORS
   - a 10%-blended background (matching folke's
-    `@markup.heading.N.markdown' spec in tokyonight.nvim's
-    treesitter.lua)
+    `@markup.heading.N.markdown' spec in the tokyonight theme)
 
 Every face — outline-N, org-level-N, markdown-header-face-N — gets the
 FULL spec directly (foreground, background, weight).  Do NOT use

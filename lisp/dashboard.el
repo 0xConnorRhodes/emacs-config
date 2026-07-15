@@ -1,13 +1,12 @@
-;;; dashboard.el --- Enlight startpage (mirrors nvim snacks dashboard) -*- lexical-binding: t; -*-
+;;; dashboard.el --- Enlight startpage -*- lexical-binding: t; -*-
 ;;;
 ;;; Uses the `enlight' package (MELPA) for a lightweight startpage buffer
-;;; with an EMACS ASCII header and a single-key menu.  Mirrors the behaviour
-;;; of the snacks dashboard in the nvim config:
+;;; with an EMACS ASCII header and a single-key menu.
 ;;;
 ;;;   1. Opens on startup via `initial-buffer-choice'.
 ;;;   2. Opens in any new split that holds a blank or duplicate buffer
-;;;      — advice on `split-window', deferred via a zero-second timer,
-;;;      same pattern as nvim's `WinNew' + `vim.schedule' autocmd.
+;;;      — advice on `split-window', deferred via a zero-second timer
+;;;      (mirrors a WinNew + vim.schedule-style deferred split hook).
 ;;;
 ;;; Single-key shortcuts (t/f/r/d/c/n) are bound in `enlight-mode-map'
 ;;; by `enlight-menu'.  Launching any item kills the dashboard buffer so
@@ -27,8 +26,7 @@
 (defvar enlight-content)
 
 ;;; --- ASCII header ---------------------------------------------------------
-;; "EMACS" in the `cyberlarge' figlet font (was the neovim header — see
-;; learnings — swapped to an editor-specific banner).
+;; "EMACS" in the `cyberlarge' figlet font (an editor-specific banner).
 (defconst me/dashboard-header
   (concat
    " _______ _______ _______ _______ _______\n"
@@ -104,7 +102,7 @@ is left intact."
     (add-to-list 'meow-mode-state-list '(enlight-mode . motion))))
 
 ;;; --- show dashboard in new splits -----------------------------------------
-;; Mirrors nvim's DashboardOnSplit autocmd (WinNew + vim.schedule).
+;; Show the dashboard in new splits (a WinNew + vim.schedule-style deferred hook).
 ;; `:around' advice on `split-window' captures the NEW window (the original's
 ;; return value); a zero-second timer defers the check so callers that
 ;; immediately set the buffer (e.g. `find-file-other-window') have already
