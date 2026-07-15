@@ -27,7 +27,7 @@
 (declare-function meow-escape-or-normal-modal "meow-command")
 (declare-function eldoc-doc-buffer        "eldoc")
 (declare-function browsel-gemini-send     "browsel-gemini" (url))
-;; Dired/Dirvish ijkl motion helpers (defined in dired-setup.el, loaded first).
+;; Dired ijkl motion helpers (defined in dired-setup.el, loaded first).
 (declare-function me/dired-enter          "dired-setup")
 (declare-function me/dired-up             "dired-setup")
 (defvar meow-cheatsheet-layout)
@@ -389,7 +389,7 @@ Ends the current recording if one is in progress; otherwise starts one."
 
   ;; Motion keys from https://joshblais.com/blog/meow-in-emacs/
   ;; `l'/`j' dispatch through `me/dired-enter'/`me/dired-up' so the ijkl
-  ;; inverted-T acts yazi/ranger-style in Dired/Dirvish (l = descend/open,
+  ;; inverted-T acts yazi/ranger-style in Dired (l = descend/open,
   ;; j = parent dir); in other motion-state modes they fall back to
   ;; `meow-line'/`meow-left'.
   (meow-motion-define-key
