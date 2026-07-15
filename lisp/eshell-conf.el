@@ -149,6 +149,19 @@ was surfacing non-zoxide paths."
   (require 'zoxide)
   (add-hook 'eshell-directory-change-hook #'my/zoxide-track-directory))
 
+;;; --- No trailing space after tab completion ------------------------------
+;; `pcomplete-default-exit-function' unconditionally inserts
+;; `pcomplete-termination-string' (a space, by default) after any unique
+;; completion. `pcomplete-suffix-list', which used to suppress that for
+;; path-like completions ending in "/" or ":", is obsolete and ignored by
+;; the `completion-at-point' path eshell actually uses (`em-cmpl.el').
+;; Blanking the termination string in eshell buffers means completing one
+;; path segment lands the cursor right after it, ready to keep completing
+;; the next segment, instead of needing a backspace each time.
+(defvar pcomplete-termination-string)
+(add-hook 'eshell-mode-hook
+          (lambda () (setq-local pcomplete-termination-string "")))
+
 ;;; --- rsync: remote `host:path' tab completion ---------------------------
 ;; zsh's `_rsync' completes paths on the far end of an ssh connection.
 ;; Eshell's pcomplete has no rule for rsync, so a remote argument like
@@ -191,11 +204,19 @@ its login session) and polls for it to exit within
 `my/pcomplete-rsync-connection-timeout' seconds. Returns t if it exits
 in time, nil if it has to be killed after the deadline. Cached for
 `my/pcomplete-rsync-cache-ttl' seconds per host so repeated TAB presses
-don't re-probe every time."
+don't re-probe every time.
+
+Uses :connection-type \\='pipe explicitly: `process-connection-type'
+defaults to t (a pty) for interactive Lisp, and a local pty here makes
+`ssh' behave as if run from a real terminal — it drags the remote into
+a full interactive login shell (MOTD, colored prompt) that never reads
+our `process-send-eof', hanging every probe for the full timeout
+regardless of the remote's actual responsiveness."
   (let ((cached (gethash host my/pcomplete-rsync-responsive-cache)))
     (if (and cached (< (- (float-time) (cdr cached)) my/pcomplete-rsync-cache-ttl))
         (car cached)
       (let* ((proc (make-process :name "rsync-tramp-probe" :buffer nil :noquery t
+                                  :connection-type 'pipe
                                   :command (list "ssh" "-o" "BatchMode=yes"
                                                  "-o" (format "ConnectTimeout=%d"
                                                               my/pcomplete-rsync-connection-timeout)
