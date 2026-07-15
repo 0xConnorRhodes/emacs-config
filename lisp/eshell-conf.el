@@ -149,5 +149,56 @@ was surfacing non-zoxide paths."
   (require 'zoxide)
   (add-hook 'eshell-directory-change-hook #'my/zoxide-track-directory))
 
+;;; --- rsync: remote `host:path' tab completion ---------------------------
+;; zsh's `_rsync' completes paths on the far end of an ssh connection.
+;; Eshell's pcomplete has no rule for rsync, so a remote argument like
+;; `mainframe:/et<c>' just beeps.  rsync spells a remote as `host:path',
+;; which is exactly TRAMP's `/ssh:host:path' with the leading `/ssh:'
+;; stripped — so we hand the path to TRAMP and let the existing ssh/agent
+;; plumbing list the remote directory.  Candidates are returned in rsync's
+;; own `host:' notation; any argument without that marker falls through to
+;; ordinary local file completion.
+(declare-function pcomplete-arg                    "pcomplete" (&optional index offset))
+(declare-function pcomplete-here                   "pcomplete" (&optional form stub paring form-only))
+(declare-function pcomplete-from-help              "pcmpl-unix" (&optional command))
+(declare-function pcomplete-entries                "pcomplete" (&optional regexp predicate))
+(declare-function file-attribute-type              "files")
+
+(defun my/pcomplete-rsync-arg ()
+  "Candidates for the rsync argument currently being completed.
+A `[user@]host:path' marker switches to remote completion over SSH
+(TRAMP); otherwise this returns `pcomplete-entries' so local sources
+and destinations complete as usual."
+  (let ((stub (pcomplete-arg)))
+    (if (string-match "\\`\\(\\(?:[^@:/ \t]+@\\)?[^@:/ \t]+\\):\\(.*\\)\\'" stub)
+        (let* ((host (match-string 1 stub))
+               (path (match-string 2 stub))
+               (dir   (if (string-empty-p path) ""
+                        (file-name-directory path)))
+               (listdir (concat "/ssh:" host ":" dir))
+               out)
+          (dolist (entry (condition-case nil
+                             (directory-files-and-attributes listdir)
+                           (file-error nil)))
+            (let ((name (car entry))
+                  (attrs (cdr entry)))
+              (unless (member name '("." ".."))
+                (push (concat host ":" dir name
+                              (and (eq t (file-attribute-type attrs)) "/"))
+                      out))))
+          (nreverse out))
+      (pcomplete-entries))))
+
+;;;###autoload
+(defun pcomplete/rsync ()
+  "Eshell/pcomplete completion for `rsync'.
+Remote `host:path' arguments (source or destination) complete over
+SSH via TRAMP, matching the tab-completion zsh's `_rsync' gives.
+Flags complete from `rsync --help'."
+  (while
+      (if (string-prefix-p "-" (pcomplete-arg))
+          (pcomplete-here (pcomplete-from-help "rsync --help"))
+        (pcomplete-here (my/pcomplete-rsync-arg)))))
+
 (provide 'eshell-conf)
 ;;; eshell-conf.el ends here
