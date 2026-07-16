@@ -114,26 +114,46 @@ No-op when there is only one window and one buffer left."
    (t (message "Last buffer; nothing to close."))))
 
 ;;; --- zoom toggle (Cmd+E) --------------------------------------------------
-;; Zoom toggle (Cmd+E): the first press
-;; maximizes the selected window by deleting the others (after stashing
-;; the prior layout); the second restores it. `current-window-configuration'
-;; / `set-window-configuration' capture and rebuild a whole frame's
-;; window tree, including point and markers.
+;; Zoom toggle (Cmd+E): the first press maximizes the selected window by
+;; deleting the others (after stashing the prior layout); the second
+;; restores it.  `current-window-configuration' / `set-window-configuration'
+;; capture and rebuild a whole frame's window tree, including point and
+;; markers.
+;;
+;; The `(one-window-p)' guard on the zoom-in branch is load-bearing.
+;; Without it, pressing Cmd+E when the frame already has a single window
+;; would stash a *one*-window config and "delete" the (non-existent)
+;; others.  Every later press would then restore that one-window config,
+;; so the toggle could never bring the other panes back — symptom: "Cmd+E
+;; zooms in once and then I can't zoom back out" (and, if the stashed
+;; one-window config showed an eshell, "Cmd+E takes me to eshell").  A
+;; typical way to hit this was to close a split with Cmd+W down to one
+;; window and then tap Cmd+E.  The guard refuses to save in that state, so
+;; the saved config always represents a real multi-pane layout and the
+;; toggle can never get wedged.
 (defvar me/zoom--saved-config nil
   "Window configuration captured by `me/toggle-zoom'.
 Non-nil while the selected window is zoomed (maximized) within its frame.")
 
 (defun me/toggle-zoom ()
   "Zoom the selected window to fill its frame, or restore the prior layout.
-First press saves the current window configuration and deletes the other
-windows; the second restores the saved layout."
+First press (from a multi-window layout) saves the current window
+configuration and deletes the other windows; the next press restores it.
+Does nothing when there is a single window and nothing is saved, so the
+toggle can never get stuck restoring a one-window layout."
   (interactive)
-  (if me/zoom--saved-config
-      (let ((config me/zoom--saved-config))
-        (setq me/zoom--saved-config nil)
-        (set-window-configuration config))
+  (cond
+   (me/zoom--saved-config
+    (let ((config me/zoom--saved-config))
+      (setq me/zoom--saved-config nil)
+      (set-window-configuration config)
+      (message "Restored window layout.")))
+   ((one-window-p)
+    (message "Only one window; nothing to zoom."))
+   (t
     (setq me/zoom--saved-config (current-window-configuration))
-    (delete-other-windows)))
+    (delete-other-windows)
+    (message "Zoomed pane (Cmd+E again to restore)."))))
 
 ;;; --- keybindings ----------------------------------------------------------
 ;; In Meow's normal/insert/motion states, the keymap is built with
