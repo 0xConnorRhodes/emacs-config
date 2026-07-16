@@ -4,7 +4,12 @@
 ;;; workspace is a tab-bar tab (a complete frame window configuration)
 ;;; whose buffer-list is isolated by `tabspaces': `switch-to-buffer',
 ;;; `next-buffer', and `previous-buffer' only ever offer buffers that
-;;; belong to the current workspace.
+;;; belong to the current workspace, and `ibuffer' is auto-filtered to
+;;; the same set on open (see `me/ibuffer-filter-to-workspace' below).
+;;;
+;;; The current workspace's name is shown in the global mode line
+;;; (`me/workspace-mode-line-segment') so you always know where you are
+;;; without the tab bar visible.
 ;;;
 ;;; The visible tab bar is suppressed (`tab-bar-show' nil); switching is
 ;;; driven by a `completing-read' picker (`tabspaces-switch-or-create-
@@ -19,8 +24,13 @@
 ;; use-package form in keybinds.el.
 (declare-function meow-leader-define-key "meow-helpers")
 (declare-function tabspaces-mode          "tabspaces")
+(declare-function tabspaces--current-tab-name "tabspaces")
+(declare-function tabspaces--local-buffer-p  "tabspaces")
+(declare-function ibuffer-filter-by-predicate "ibuf-ext")
 (declare-function enlight                 "enlight")
 (defvar tabspaces-default-tab)
+(defvar tabspaces-mode)
+(defvar ibuffer-hook)
 
 ;;; --- built-in tab-bar: invisible data layer --------------------------------
 ;; `tab-bar-mode' maintains the tab list (each tab is a full frame window
@@ -120,5 +130,55 @@ buffer list lean."
    '("t r" . tabspaces-remove-current-buffer)
    '("t w" . tabspaces-show-workspaces)
    '("t R" . tab-bar-rename-tab)))
+
+;;; --- mode-line: current workspace name -------------------------------------
+;; The tab bar is hidden, so there is no visual indication of which
+;; workspace you're in.  Add a segment to `global-mode-string' that
+;; shows " [WorkspaceName]" in every mode line.  Evaluated per-buffer
+;; but cheap (one cons + propertize), so it has no measurable cost.
+(defvar me/workspace-mode-line-installed nil
+  "Non-nil once the workspace segment has been added to `global-mode-string'.")
+
+(defun me/workspace-mode-line-segment ()
+  "Return a mode-line segment showing the current workspace name.
+Renders \" [Name]\" when tabspaces is active, otherwise nil."
+  (when (and (boundp 'tabspaces-mode) tabspaces-mode)
+    (let ((name (tabspaces--current-tab-name)))
+      (when name
+        (propertize (concat " [" name "]")
+                    'face 'mode-line-emphasis)))))
+
+(unless me/workspace-mode-line-installed
+  (add-to-list 'global-mode-string
+               '(:eval (me/workspace-mode-line-segment))
+               t)
+  (setq me/workspace-mode-line-installed t))
+
+;;; --- ibuffer: auto-filter to current workspace -----------------------------
+;; The frame's `buffer-predicate' (set by tabspaces) scopes
+;; `switch-to-buffer' / `next-buffer' / `previous-buffer', but ibuffer
+;; ignores it and lists every live buffer.  Add a one-time filter on
+;; `ibuffer-hook' (run when ibuffer is opened) that limits the listing
+;; to the current workspace's buffers via `tabspaces--local-buffer-p'.
+;;
+;; The predicate form uses `(current-buffer)' rather than `buf':
+;; ibuffer's predicate filter evaluates the qualifier inside
+;; `(with-current-buffer buf (eval qualifier t))', and `buf' is not
+;; reliably visible across the macro/eval boundary (it works
+;; interactively but fails when applied programmatically).
+;; `(current-buffer)' is `buf' at that point, so it is the same buffer
+;; and works in both contexts.
+;;
+;; The filter persists across refreshes, so after switching tabs and
+;; pressing `g' in ibuffer, the predicate re-evaluates against the NEW
+;; workspace's buffers automatically.  Use `/ /' or `/ RET' to remove
+;; it if you ever want to see every buffer.
+(defun me/ibuffer-filter-to-workspace ()
+  "Limit the ibuffer listing to the current workspace's buffers.
+No-op when tabspaces is not loaded."
+  (when (fboundp 'tabspaces--local-buffer-p)
+    (ibuffer-filter-by-predicate '(tabspaces--local-buffer-p (current-buffer)))))
+
+(add-hook 'ibuffer-hook #'me/ibuffer-filter-to-workspace)
 
 (provide 'sessions-setup)
