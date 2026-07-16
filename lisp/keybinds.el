@@ -68,9 +68,41 @@
 (global-set-key (kbd "s-i") #'me/half-page-up)
 (global-set-key (kbd "s-j") #'me/half-page-down)
 
-;; Cmd+u / Cmd+o cycle to previous / next buffer.
-(global-set-key (kbd "s-u") #'previous-buffer)
-(global-set-key (kbd "s-o") #'next-buffer)
+;; Cmd+u / Cmd+o cycle to previous / next buffer, skipping `*Messages*'
+;; (and anything else named in `me/cycle-skip-buffer-names').
+(defvar me/cycle-skip-buffer-names '("*Messages*")
+  "Buffer names that `me/previous-buffer'/`me/next-buffer' jump over.")
+
+(defun me/cycle-buffer--skip-p ()
+  "Return non-nil if the current buffer should be skipped during cycling."
+  (member (buffer-name) me/cycle-skip-buffer-names))
+
+(defun me/previous-buffer (&optional arg)
+  "Switch to the ARGth previous buffer, skipping `*Messages*'.
+Calls `previous-buffer' ARG times (default 1); any buffer whose name
+is in `me/cycle-skip-buffer-names' is passed over."
+  (interactive "p")
+  (let ((guard (length (buffer-list))))
+    (dotimes (_ (max 1 (prefix-numeric-value arg)))
+      (previous-buffer)
+      (while (and (me/cycle-buffer--skip-p) (> guard 0))
+        (previous-buffer)
+        (setq guard (1- guard))))))
+
+(defun me/next-buffer (&optional arg)
+  "Switch to the ARGth next buffer, skipping `*Messages*'.
+Calls `next-buffer' ARG times (default 1); any buffer whose name
+is in `me/cycle-skip-buffer-names' is passed over."
+  (interactive "p")
+  (let ((guard (length (buffer-list))))
+    (dotimes (_ (max 1 (prefix-numeric-value arg)))
+      (next-buffer)
+      (while (and (me/cycle-buffer--skip-p) (> guard 0))
+        (next-buffer)
+        (setq guard (1- guard))))))
+
+(global-set-key (kbd "s-u") #'me/previous-buffer)
+(global-set-key (kbd "s-o") #'me/next-buffer)
 
 ;; Cmd+c / Cmd+x / Cmd+v = standard macOS copy / cut / paste.  These plain
 ;; Emacs commands need an active region for copy/cut.  They are also installed

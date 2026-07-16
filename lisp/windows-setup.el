@@ -7,10 +7,23 @@
 (defvar meow-normal-state-keymap)
 (defvar meow-insert-state-keymap)
 (defvar meow-motion-state-keymap)
+;; Meow's authoritative current-state symbol (`normal'/`insert'/`motion'/...);
+;; consulted by `me/clone-to-indirect' to detect an insert-mode source pane.
+;; NOTE: the `meow-insert-mode' minor-mode variable is an unreliable signal —
+;; it reads nil even while in insert state — so `meow--current-state' is the
+;; only correct way to ask "what state is this buffer in?".
+(defvar meow--current-state)
 (defvar eshell-mode-map)
 
+;; Internal state switcher (defined when meow loads); called at runtime from
+;; `me/clone-to-indirect' to drop a freshly cloned pane into normal state.  We
+;; use `meow--switch-state' rather than `(meow-normal-mode 1)' on purpose: the
+;; latter self-disables (via `meow--disable-current-state') when the clone is
+;; already in normal state, leaving the modeline showing NORMAL while the normal
+;; keymap is inactive and keys fall through to `self-insert-command'.
 ;; Ghostel (loaded at runtime via use-package in terminal.el; not on
 ;; `load-path' during batch compilation).
+(declare-function meow--switch-state "meow-util")
 (declare-function ghostel-send-string "ghostel")
 
 ;;; --- directional window movement (windmove) -------------------------------
@@ -38,16 +51,24 @@
 The clone shares text with the base buffer (so edits propagate) but
 has its own buffer-local state — point, mark, narrowing, and every
 meow state variable — so each split viewing the same file gets an
-independent meow mode.  No-op for non-file buffers (terminals,
-dired, dashboards) so terminal/eshell semantics aren't disturbed."
+independent meow mode.  When the source pane is in meow INSERT state,
+the clone is dropped into NORMAL state instead (the original pane is
+left untouched in insert), so splitting a buffer you're typing in
+yields a normal-mode pane ready for navigation.  No-op for non-file
+buffers (terminals, dired, dashboards) so terminal/eshell semantics
+aren't disturbed."
   (let* ((buf (window-buffer))
-         (base (or (buffer-base-buffer buf) buf)))
+         (base (or (buffer-base-buffer buf) buf))
+         (src-insert (eq meow--current-state 'insert)))
     (when (and (buffer-live-p base)
                (buffer-file-name base))
       (let ((clone (make-indirect-buffer
                     base
                     (generate-new-buffer-name (buffer-name base)))))
         (set-window-buffer (selected-window) clone)
+        (when src-insert
+          (with-current-buffer clone
+            (meow--switch-state 'normal)))
         clone))))
 
 ;;; --- directional splits ---------------------------------------------------

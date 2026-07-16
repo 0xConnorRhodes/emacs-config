@@ -239,7 +239,7 @@ Allowed commands:
   - Exit insert state: `meow-insert-exit' (escape),
     `meow-escape-or-normal-modal' (s-k)
   - Toggle the lock: `me/locked-toggle' (s-l)
-  - Buffer cycling: `previous-buffer' (s-u), `next-buffer' (s-o)
+  - Buffer cycling: `me/previous-buffer' (s-u), `me/next-buffer' (s-o)
   - Windmove: `windmove-up/down/left/right' (C-i/k/j/l, every state)
   - Splits: `me/split-above/below/left/right' (s-M-i/k/j/l, every state)
   - `keyboard-quit', `ignore', nil
@@ -248,8 +248,8 @@ Everything else is swallowed by `me/locked--guard'."
   (or (memq cmd '(meow-insert-exit
                   meow-escape-or-normal-modal
                   me/locked-toggle
-                  previous-buffer
-                  next-buffer
+                  me/previous-buffer
+                  me/next-buffer
                   windmove-up
                   windmove-down
                   windmove-left
