@@ -63,6 +63,7 @@
   (add-to-list 'eshell-visual-commands "dvs")
   (add-to-list 'eshell-visual-commands "et")
   (add-to-list 'eshell-visual-commands "agy")
+  (add-to-list 'eshell-visual-commands "android-release")
   (setq eshell-destroy-buffer-when-process-dies t))
 
 ;; Machine-local PATH: this config is shared across machines via the forge
