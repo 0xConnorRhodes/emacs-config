@@ -50,6 +50,9 @@
   (dired-kill-when-opening-new-dired-buffer t)
   ;; Suppress the "used / available" free-space line in Dired buffers.
   (dired-free-space nil)
+  ;; Hide permissions/owner/size/date columns by default, showing only
+  ;; filenames — the same state `(` (`dired-hide-details-mode') toggles.
+  :hook (dired-mode . dired-hide-details-mode)
   :config
   ;; `dired-find-alternate-file' is disabled by default; enable it so a
   ;; directory can be opened in-place.
