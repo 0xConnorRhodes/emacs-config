@@ -45,11 +45,13 @@
   ;; tabspaces enforces: the prior tab's buffers don't leak into the
   ;; new workspace.
   ;;
-  ;; Edge case: `get-buffer-window' cannot see windows in non-current
-  ;; tabs, so switching tabs away from a fresh (still-navigated) dashboard
-  ;; will kill it.  This matches the "navigate away → dashboard closes"
-  ;; intent and is harmless — the buffer regenerates on the next tab
-  ;; creation via `(enlight)'.
+  ;; Note: `me/kill-dashboard-when-hidden' defers its kill to the next
+  ;; idle tick.  Without that deferral, the synchronous
+  ;; `buffer-list-update-hook' fired inside this very lambda by
+  ;; `enlight's `get-buffer-create' would kill the freshly-created
+  ;; dashboard before `tab-bar-new-tab-to' could switch to it, raising
+  ;; \"Selecting deleted buffer\".  See the function's docstring for
+  ;; the full rationale.
   (tab-bar-new-tab-choice
    (lambda ()
      "Show the enlight dashboard.

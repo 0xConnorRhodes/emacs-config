@@ -77,12 +77,35 @@ rather than a specific tracked buffer, so this covers both the
 startup dashboard (`me/dashboard-buffer') and per-tab dashboards
 opened via `tab-bar-new-tab-choice' in sessions-setup.el.  There is
 only ever one `*enlight*' buffer (enlight reuses it via
-`get-buffer-create'), so killing the name kills the right thing."
+`get-buffer-create'), so killing the name kills the right thing.
+
+The kill is DEFERRED to the next idle tick via
+`run-with-idle-timer'.  This is necessary because
+`buffer-list-update-hook' fires synchronously during dashboard
+creation: when `tab-bar-new-tab-choice' calls `(enlight)', the
+package's internal `(get-buffer-create \"*enlight*\")' triggers
+this hook while the buffer exists but has not yet been switched to
+in any window — i.e. it is momentarily invisible.  Without
+deferral, the hook would kill the freshly-created buffer
+immediately, and `(enlight)' would then error with \"Selecting
+deleted buffer\" while trying to `erase-buffer' on the now-dead
+object.  Deferring to idle lets the surrounding synchronous
+sequence (tab-bar's `switch-to-buffer' etc.) finish installing the
+buffer in a window first; the deferred check then sees it visible
+and leaves it alone."
   (when (and me/dashboard-ready
              (get-buffer enlight-buffer-name)
              (not (get-buffer-window (get-buffer enlight-buffer-name) t)))
-    (kill-buffer (get-buffer enlight-buffer-name))
-    (setq me/dashboard-buffer nil)))
+    (run-with-idle-timer
+     0 nil
+     (lambda ()
+       ;; Re-check inside the timer: by idle time the buffer may have
+       ;; become visible (e.g. during a tab creation sequence) or may
+       ;; have already been killed by a prior deferred run.
+       (when (and (get-buffer enlight-buffer-name)
+                  (not (get-buffer-window (get-buffer enlight-buffer-name) t)))
+         (kill-buffer (get-buffer enlight-buffer-name))
+         (setq me/dashboard-buffer nil))))))
 
 (defun me/dashboard--launch (fn)
   "Run FN from the dashboard, then kill the originating dashboard buffer.
