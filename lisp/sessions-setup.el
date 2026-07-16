@@ -26,10 +26,15 @@
 (declare-function tabspaces-mode          "tabspaces")
 (declare-function tabspaces--current-tab-name "tabspaces")
 (declare-function tabspaces--local-buffer-p  "tabspaces")
+(declare-function tabspaces--list-tabspaces  "tabspaces")
 (declare-function ibuffer-filter-by-predicate "ibuf-ext")
+(declare-function tab-bar--current-tab-find  "tab-bar")
 (declare-function enlight                 "enlight")
 (defvar tabspaces-default-tab)
 (defvar tabspaces-mode)
+(defvar tabspaces-session)
+(defvar tabspaces-session-auto-restore)
+(defvar tab-bar-tabs-function)
 (defvar ibuffer-hook)
 
 ;;; --- built-in tab-bar: invisible data layer --------------------------------
@@ -94,6 +99,24 @@ buffer list lean."
   ;; through meow leader keys (bound below) and a second route would
   ;; just fragment muscle memory.
   (tabspaces-keymap-prefix nil)
+  ;; tabspaces' default `tabspaces-include-buffers' is '("*scratch*")',
+  ;; which forces `*scratch*' into EVERY workspace's buffer list via
+  ;; `tabspaces--local-buffer-p' — so it shows up in ibuffer and
+  ;; `switch-to-buffer' in every tab even though the buffer itself is
+  ;; shared.  We don't want a scratch buffer at all (the enlight
+  ;; dashboard is the initial buffer, and it auto-kills on navigate-
+  ;; away), so clear the list: nothing is force-included.
+  (tabspaces-include-buffers nil)
+  ;; Disable session persistence: tabspaces writes a `tabsession.el'
+  ;; to `user-emacs-directory' on `kill-emacs-hook' (when
+  ;; `tabspaces-session' is non-nil) and restores it on startup (when
+  ;; `tabspaces-session-auto-restore' is non-nil).  We don't want
+  ;; workspaces to survive a restart — each session starts fresh
+  ;; from the enlight dashboard — so turn both off.  This also stops
+  ;; the "Saved N non-project tab(s) to global session" message and
+  ;; the leftover `~/.emacs.d/tabsession.el' file.
+  (tabspaces-session nil)
+  (tabspaces-session-auto-restore nil)
   :config
   (tabspaces-mode 1)
   ;; Rename the initial tab to tabspaces' default name so the
@@ -103,33 +126,74 @@ buffer list lean."
   ;; buffer is current at startup.
   (tab-bar-rename-tab tabspaces-default-tab))
 
+;;; --- workspace picker: default to previous tab -----------------------------
+;; `tabspaces-switch-or-create-workspace' opens its completing-read
+;; picker with the CURRENT tab pre-selected, so RET is a no-op.  We
+;; want the opposite: bringing up the picker means you want to switch
+;; away, so default to the MOST RECENTLY USED other tab.  That way
+;; `SPC t s RET' toggles between your two most recent workspaces.
+;;
+;; "Previous" is determined from each tab's `time' alist entry (set
+;; by `tab-bar-select-tab' on every switch): we take the non-current
+;; tab with the highest timestamp.
+(defun me/previous-workspace-name ()
+  "Return the name of the most-recently-used tab that isn't current.
+Returns nil when fewer than two tabs exist."
+  (let* ((tabs (funcall tab-bar-tabs-function))
+         (current (tab-bar--current-tab-find tabs))
+         (others (delq current tabs)))
+    (when others
+      (let ((sorted (sort (copy-sequence others)
+                          (lambda (a b)
+                            (> (or (alist-get 'time a) 0)
+                               (or (alist-get 'time b) 0))))))
+        (alist-get 'name (car sorted))))))
+
+(defun me/switch-or-create-workspace (&optional workspace)
+  "Switch to workspace WORKSPACE, or create it if it doesn't exist.
+Like `tabspaces-switch-or-create-workspace' but the completing-read
+picker defaults to the most-recently-used OTHER tab, so `SPC t s RET'
+toggles between your two most recent workspaces.  Typing a new name
+still creates a fresh workspace."
+  (interactive
+   (let* ((tabs (tabspaces--list-tabspaces))
+          (default-tab (me/previous-workspace-name)))
+     (if (not tabs)
+         (list (completing-read "Workspace name: " nil))
+       (list (completing-read "Select or create tab: " tabs
+                              nil nil nil nil default-tab)))))
+  (if (and workspace (not (string-empty-p workspace))
+           (member workspace (tabspaces--list-tabspaces)))
+      (tab-bar-switch-to-tab workspace)
+    (tab-new)
+    (tab-rename workspace)))
+
 ;;; --- leader keybindings ----------------------------------------------------
 ;; Prefix `t' (i.e. `SPC t …' under meow's SPC leader) — mnemonic for
 ;; "tab/workspace".  Installed after meow-keymap loads (same pattern
 ;; as windows-setup.el).
 ;;
 ;;   t t  /  t s     picker — switch to or create a workspace by name
+;;                   (defaults to the previous tab, so RET toggles)
 ;;   t o             open or create a project workspace
 ;;   t [  /  t ]     quick-cycle previous / next workspace
 ;;   t b             switch-to-buffer (workspace-scoped via the remap)
-;;   t d             close workspace (buffers move to the default tab)
+;;   t D             close workspace (buffers move to the default tab)
 ;;   t k             kill all workspace buffers and close the tab
-;;   t r             remove current buffer from this workspace
 ;;   t w             flash workspace names in the echo area
-;;   t R             rename current workspace
+;;   t r             rename current workspace
 (with-eval-after-load 'meow-keymap
   (meow-leader-define-key
-   '("t t" . tabspaces-switch-or-create-workspace)
-   '("t s" . tabspaces-switch-or-create-workspace)
+   '("t t" . me/switch-or-create-workspace)
+   '("t s" . me/switch-or-create-workspace)
    '("t o" . tabspaces-open-or-create-project-and-workspace)
    '("t b" . tabspaces-switch-to-buffer)
    '("t [" . tab-previous)
    '("t ]" . tab-next)
-   '("t d" . tabspaces-close-workspace)
+   '("t D" . tabspaces-close-workspace)
    '("t k" . tabspaces-kill-buffers-close-workspace)
-   '("t r" . tabspaces-remove-current-buffer)
    '("t w" . tabspaces-show-workspaces)
-   '("t R" . tab-bar-rename-tab)))
+   '("t r" . tab-bar-rename-tab)))
 
 ;;; --- mode-line: current workspace name -------------------------------------
 ;; The tab bar is hidden, so there is no visual indication of which

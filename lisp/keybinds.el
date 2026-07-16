@@ -104,6 +104,12 @@ is in `me/cycle-skip-buffer-names' is passed over."
 (global-set-key (kbd "s-u") #'me/previous-buffer)
 (global-set-key (kbd "s-o") #'me/next-buffer)
 
+;; Cmd+Shift+u / Cmd+Shift+o cycle to previous / next workspace tab,
+;; mirroring the lowercase buffer-cycling bindings above.  Bound here
+;; (not in sessions-setup.el) so they sit next to their buffer twins.
+(global-set-key (kbd "s-U") #'tab-previous)
+(global-set-key (kbd "s-O") #'tab-next)
+
 ;; Cmd+c / Cmd+x / Cmd+v = standard macOS copy / cut / paste.  These plain
 ;; Emacs commands need an active region for copy/cut.  They are also installed
 ;; into the meow state keymaps in `meow-setup' — a plain `global-set-key' is
