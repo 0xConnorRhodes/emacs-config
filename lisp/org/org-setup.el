@@ -77,34 +77,30 @@ The note is saved as ~/notes/q/<yymmdd>-<hhmmss>.org, created empty."
     (find-file path)))
 
 ;;; --- Daily note ----------------------------------------------------------
-;; SPC m d opens today's daily note under ~/notes as an org file. Re-opens the same file
-;; if pressed again the same day. A new daily note is seeded from the
-;; daily-note-template.org file that lives alongside this module; the
-;; template's section headings and starter bullets remain, leaving the
-;; content for the user to fill in. The {{date}} token in the template is
-;; replaced with today's full date.
+;; SPC m d opens today's daily note under ~/notes as an org file. The notes
+;; are created ahead of time by a nightly hazelnut job (see
+;; modules/hazelnut/config.toml -> create_daily_note/),
+;; NOT by Emacs: if a note is missing, Emacs raises an error instead of
+;; silently creating a duplicate, which makes a notes-syncd sync gap obvious.
+;; Each note also carries Yesterday / Tomorrow file links (rendered from the
+;; template) for day-to-day navigation.
+
+(defconst me/daily-note-dir (expand-file-name "~/notes")
+  "Directory holding daily notes named dn_<yymmdd>.org.")
+
+(defun me/daily-note--visit (stamp)
+  "Visit the daily note for YYMMDD STAMP, or signal an error if missing.
+The server creates notes ahead of time, so a missing note means sync
+trouble — refuse to create it here."
+  (let ((path (expand-file-name (concat "dn_" stamp ".org") me/daily-note-dir)))
+    (if (file-exists-p path)
+        (find-file path)
+      (user-error "Daily note missing: %s (check notes-syncd)" path))))
 
 (defun me/daily-note ()
-  "Open today's daily note under ~/notes and visit it.
-The note is saved as ~/notes/dn_<yymmdd>.org. If the file does not yet
-exist it is created from the daily-note template (the section headings
-and one starter bullet per list, with no content filled in)."
+  "Open today's daily note, or error if it has not synced yet."
   (interactive)
-  (let* ((dir (expand-file-name "~/notes"))
-         (stamp (format-time-string "%y%m%d"))
-         (path (expand-file-name (concat "dn_" stamp ".org") dir))
-         (template (expand-file-name "lisp/org/daily-note-template.org"
-                                     user-emacs-directory)))
-    (make-directory dir t)
-    (unless (file-exists-p path)
-      (with-temp-buffer
-        (insert-file-contents template)
-        (let ((date (format-time-string "%Y-%m-%d %A")))
-          (goto-char (point-min))
-          (while (search-forward "{{date}}" nil t)
-            (replace-match date t t)))
-        (write-file path)))
-    (find-file path)))
+  (me/daily-note--visit (format-time-string "%y%m%d")))
 
 ;;; --- bullet continuation ------------------------------------------------
 ;; Plain RET on a plain-list item continues the bullet; RET on an empty item
