@@ -1,14 +1,15 @@
-;;; dashboard.el --- Enlight startpage -*- lexical-binding: t; -*-
+;;; enlight-config.el --- Enlight startpage -*- lexical-binding: t; -*-
 ;;;
 ;;; Uses the `enlight' package (MELPA) for a lightweight startpage buffer
 ;;; with an EMACS ASCII header and a single-key menu.
 ;;;
-;;;   1. Opens on startup via `initial-buffer-choice'.
-;;;   2. Opens in any new split that holds a blank or duplicate buffer
-;;;      — advice on `split-window', deferred via a zero-second timer
-;;;      (mirrors a WinNew + vim.schedule-style deferred split hook).
+;;;   1. Opens on startup via `initial-buffer-choice' (instead of *scratch*).
+;;;   2. Auto-kills itself the moment it's no longer displayed in any
+;;;      window — so once you open a file, switch buffers, or otherwise
+;;;      navigate away, the dashboard disappears and never lingers in the
+;;;      buffer list.
 ;;;
-;;; Single-key shortcuts (t/f/r/d/c/n) are bound in `enlight-mode-map'
+;;; Single-key shortcuts (d/f/r/n/h/c) are bound in `enlight-mode-map'
 ;;; by `enlight-menu'.  Launching any item kills the dashboard buffer so
 ;;; the target replaces it (no leftover *enlight* in the background).
 ;;; Meow is set to MOTION state for the buffer:
@@ -39,15 +40,40 @@
   (interactive)
   (switch-to-buffer (generate-new-buffer "untitled")))
 
+;;; --- startup / auto-kill state --------------------------------------------
+;; The dashboard buffer created at startup, and a gate that delays
+;; auto-killing until startup has finished (so churn during init — when the
+;; dashboard is momentarily not yet seated in a window — can't kill it).
+(defvar me/dashboard-buffer nil
+  "The startup dashboard buffer; killed once it's no longer displayed.")
+
+(defvar me/dashboard-ready nil
+  "Non-nil once `emacs-startup-hook' has run and the dashboard may auto-kill.")
+
 (defun me/initial-buffer-choice ()
   "Return the dashboard buffer, or the current buffer when files were passed.
 When Emacs is launched with file arguments (e.g. `emacs -nw file.py'),
 returns the current buffer (the file) so it fills the frame alone,
-without a dashboard split."
+without a dashboard."
   (if (seq-some (lambda (a) (not (string-prefix-p "-" a)))
                 (cdr command-line-args))
       (current-buffer)
-    (enlight)))
+    (setq me/dashboard-buffer (enlight))))
+
+(defun me/kill-dashboard-when-hidden ()
+  "Kill the startup dashboard buffer once it's no longer visible.
+Run from `buffer-list-update-hook': any action that replaces the
+dashboard in its window (find-file, switch-to-buffer, a menu launch,
+killing it) leaves it shown in no window, at which point it is killed so
+it doesn't linger in the buffer list.  Gated on `me/dashboard-ready' so
+buffer-list churn during startup can't kill it prematurely."
+  (when (and me/dashboard-ready
+             me/dashboard-buffer
+             (buffer-live-p me/dashboard-buffer)
+             (not (get-buffer-window me/dashboard-buffer t)))
+    (let ((buf me/dashboard-buffer))
+      (setq me/dashboard-buffer nil)
+      (kill-buffer buf))))
 
 (defun me/dashboard--launch (fn)
   "Run FN from the dashboard, then kill the originating dashboard buffer.
@@ -72,7 +98,7 @@ is left intact."
   (require 'enlight-menu)
 
   ;; Build content: ASCII header + single-key menu.  `enlight-menu'
-  ;; binds each shortcut (e.g. "t") in `enlight-mode-map' via `keymap-set'
+  ;; binds each shortcut (e.g. "f") in `enlight-mode-map' via `keymap-set'
   ;; so pressing the key anywhere in the dashboard buffer runs the action.
   ;; Each action is wrapped in `me/dashboard--launch' so the launched
   ;; buffer REPLACES the dashboard buffer (killing it) instead of leaving
@@ -92,6 +118,21 @@ is left intact."
   ;; file arguments were given (see `me/initial-buffer-choice').
   (setopt initial-buffer-choice #'me/initial-buffer-choice)
 
+  ;; Kill the dashboard the moment it's no longer displayed anywhere, so
+  ;; it never lingers in the buffer list after you navigate away.  Covers
+  ;; every path (menu launches, find-file, switch-to-buffer, killing it).
+  (add-hook 'buffer-list-update-hook #'me/kill-dashboard-when-hidden)
+
+  ;; Emacs creates *scratch* during startup regardless of
+  ;; `initial-buffer-choice'; kill it on startup so it's never in the
+  ;; buffer list either.  The same hook arms `me/dashboard-ready' so the
+  ;; auto-kill logic only acts after startup churn has settled.
+  (add-hook 'emacs-startup-hook
+            (lambda ()
+              (when (get-buffer "*scratch*")
+                (kill-buffer "*scratch*"))
+              (setq me/dashboard-ready t)))
+
   ;; Meow motion state — same pattern as dired / proced.  Motion state's
   ;; keymap has no `suppress-keymap', so unbound keys (t, f, r, ...) fall
   ;; through to `enlight-mode-map'.  i/k move the cursor (global motion
@@ -101,46 +142,4 @@ is left intact."
   (with-eval-after-load 'meow
     (add-to-list 'meow-mode-state-list '(enlight-mode . motion))))
 
-;;; --- show dashboard in new splits -----------------------------------------
-;; Show the dashboard in new splits (a WinNew + vim.schedule-style deferred hook).
-;; `:around' advice on `split-window' captures the NEW window (the original's
-;; return value); a zero-second timer defers the check so callers that
-;; immediately set the buffer (e.g. `find-file-other-window') have already
-;; done so by the time we look.  NB: `:after' advice receives the original's
-;; ARGUMENTS, not its return value — the first arg to `split-window' is the
-;; window to split (usually nil), so `:after' would never see the new window
-;; and the guard `(windowp new-win)' was always nil.
-(defun me/dashboard-on-split (orig-fn &rest args)
-  "Show the enlight dashboard in the window ORIG-FN returns, if it is blank.
-Calls ORIG-FN (`split-window') with ARGS and, when the new window ends up
-holding a blank or duplicate buffer, swaps in the dashboard.  Returns the
-new window so callers (e.g. `me/split-right') still receive it."
-  (let ((new-win (apply orig-fn args)))
-    (when (windowp new-win)
-      (run-with-timer
-       0 nil
-       (lambda ()
-         (when (window-live-p new-win)
-           (let ((buf (window-buffer new-win)))
-           (when (and
-                     ;; buffer shown in more than one window (bare :split),
-                     ;; or truly empty with no file (:new equivalent)
-                     (or (> (length (get-buffer-window-list buf nil t)) 1)
-                         (with-current-buffer buf
-                           (and (not buffer-file-name)
-                                (not (buffer-modified-p))
-                                (<= (buffer-size) 0))))
-                     ;; don't re-open an existing dashboard
-                     (not (eq (buffer-local-value 'major-mode buf)
-                              'enlight-mode))
-                     ;; don't hijack purposeful empty buffers like
-                     ;; devsession prompt buffers (set up with a mode +
-                     ;; header-line, just no content yet)
-                     (not (string-prefix-p "*devsession-prompt:"
-                                           (buffer-name buf))))
-               (set-window-buffer new-win (enlight))))))))
-    new-win))
-
-(advice-add 'split-window :around #'me/dashboard-on-split)
-
-(provide 'dashboard)
+(provide 'enlight-config)

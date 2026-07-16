@@ -106,4 +106,94 @@ and one starter bullet per list, with no content filled in)."
         (write-file path)))
     (find-file path)))
 
+;;; --- bullet continuation ------------------------------------------------
+;; Plain RET on a plain-list item continues the bullet; RET on an empty item
+;; outdents it (or deletes the bullet at the top level) so a list can be
+;; exited.  Meow's `D' (`meow-open-below') and `s-RET' insert a matching item
+;; below without ever splitting the current line.  All three entry points
+;; reuse `me/org--insert-matching-item-below', which moves to end of line and
+;; calls `org-insert-item' with the checkbox flag when applicable, so every
+;; bullet type (`-', `+', `*', numbered, and `- [ ]' checkboxes) is preserved.
+
+(declare-function org-at-item-p    "org-list")
+(declare-function org-outdent-item "org-list")
+(declare-function org-insert-item  "org-list")
+(declare-function org-meta-return  "org")
+(declare-function meow-insert      "meow-command")
+(defvar org-list-full-item-re)
+(defvar org-mode-map)
+
+(defun me/org--beginning-of-item-after-bullet ()
+  "Return position immediately after the current item's bullet/checkbox.
+Return nil when the current line is not a list item."
+  (save-excursion
+    (beginning-of-line 1)
+    (when (looking-at org-list-full-item-re)
+      (let ((box (match-end 3)))
+        (if (not box) (match-end 1)
+          (let ((after (char-after box)))
+            (if (and after (= after ? )) (1+ box) box)))))))
+
+(defun me/org--item-has-checkbox-p ()
+  "Return non-nil if the list item on the current line has a checkbox."
+  (save-excursion
+    (beginning-of-line 1)
+    (when (looking-at org-list-full-item-re)
+      (match-end 3))))
+
+(defun me/org--insert-matching-item-below ()
+  "Insert a new item below matching the current bullet and checkbox.
+Move to end of line first so the current item is never split.  Inserts
+below the whole item by design (`org-insert-item' at end of line)."
+  (end-of-line)
+  (org-insert-item (me/org--item-has-checkbox-p)))
+
+(defun me/org-insert-bullet-below ()
+  "Insert a new org list item below, matching the bullet and checkbox.
+Inserts below without splitting the current line.  When not on a list
+item, defer to `org-meta-return' (e.g. to add a heading).  Bound to
+`s-RET' in `org-mode-map'."
+  (interactive)
+  (if (save-excursion (org-at-item-p))
+      (me/org--insert-matching-item-below)
+    (org-meta-return)))
+
+(defun me/org--return-continue-list (orig &rest args)
+  "Continue org lists on plain RET instead of splitting the line.
+`ORIG' is the original `org-return'; `ARGS' its arguments.  With a
+prefix arg (`current-prefix-arg'), off a list item, or outside org
+mode, fall back to default behaviour."
+  (if (or current-prefix-arg
+          (not (derived-mode-p 'org-mode))
+          (not (save-excursion (org-at-item-p))))
+      (apply orig args)
+    (let ((after-bullet (me/org--beginning-of-item-after-bullet)))
+      (if (and (eolp) after-bullet (= after-bullet (line-end-position)))
+          ;; Empty item at end of line: exit the list.  Outdent one level,
+          ;; or delete the bullet if already at the outermost level.
+          (condition-case nil
+              (org-outdent-item)
+            (error (delete-region (line-beginning-position)
+                                  (line-beginning-position 2))))
+        ;; Otherwise insert a matching item below, without splitting.
+        (me/org--insert-matching-item-below)))))
+
+(defun me/org--meow-open-below-continue (orig)
+  "Continue org lists when opening a line below with `meow-open-below'.
+`ORIG' is the original `meow-open-below'.  On a list item, insert a
+matching item below and enter insert state; otherwise behave normally."
+  (if (or (not (derived-mode-p 'org-mode))
+          (not (save-excursion (org-at-item-p))))
+      (funcall orig)
+    (me/org--insert-matching-item-below)
+    (meow-insert)))
+
+(with-eval-after-load 'org
+  (require 'org-list)
+  (define-key org-mode-map (kbd "s-<return>") #'me/org-insert-bullet-below)
+  (advice-add 'org-return :around #'me/org--return-continue-list))
+
+(with-eval-after-load 'meow-command
+  (advice-add 'meow-open-below :around #'me/org--meow-open-below-continue))
+
 (provide 'org-setup)
