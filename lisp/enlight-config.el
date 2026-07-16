@@ -3,7 +3,9 @@
 ;;; Uses the `enlight' package (MELPA) for a lightweight startpage buffer
 ;;; with an EMACS ASCII header and a single-key menu.
 ;;;
-;;;   1. Opens on startup via `initial-buffer-choice' (instead of *scratch*).
+;;;   1. Opens on startup via `initial-buffer-choice' (instead of *scratch*),
+;;;      and also in each new tab via `tab-bar-new-tab-choice' (see
+;;;      sessions-setup.el).
 ;;;   2. Auto-kills itself the moment it's no longer displayed in any
 ;;;      window — so once you open a file, switch buffers, or otherwise
 ;;;      navigate away, the dashboard disappears and never lingers in the
@@ -25,6 +27,7 @@
 (declare-function recentf-open-files "recentf")
 (defvar meow-mode-state-list)
 (defvar enlight-content)
+(defvar enlight-buffer-name)
 
 ;;; --- ASCII header ---------------------------------------------------------
 ;; "EMACS" in the `cyberlarge' figlet font (an editor-specific banner).
@@ -61,19 +64,25 @@ without a dashboard."
     (setq me/dashboard-buffer (enlight))))
 
 (defun me/kill-dashboard-when-hidden ()
-  "Kill the startup dashboard buffer once it's no longer visible.
+  "Kill the *enlight* dashboard buffer once it's no longer visible.
 Run from `buffer-list-update-hook': any action that replaces the
 dashboard in its window (find-file, switch-to-buffer, a menu launch,
-killing it) leaves it shown in no window, at which point it is killed so
-it doesn't linger in the buffer list.  Gated on `me/dashboard-ready' so
-buffer-list churn during startup can't kill it prematurely."
+killing it) leaves it shown in no live window, at which point it is
+killed so it doesn't linger in the buffer list.  Gated on
+`me/dashboard-ready' so buffer-list churn during startup can't kill
+it prematurely.
+
+Matches by buffer name (`enlight-buffer-name', i.e. \"*enlight*\")
+rather than a specific tracked buffer, so this covers both the
+startup dashboard (`me/dashboard-buffer') and per-tab dashboards
+opened via `tab-bar-new-tab-choice' in sessions-setup.el.  There is
+only ever one `*enlight*' buffer (enlight reuses it via
+`get-buffer-create'), so killing the name kills the right thing."
   (when (and me/dashboard-ready
-             me/dashboard-buffer
-             (buffer-live-p me/dashboard-buffer)
-             (not (get-buffer-window me/dashboard-buffer t)))
-    (let ((buf me/dashboard-buffer))
-      (setq me/dashboard-buffer nil)
-      (kill-buffer buf))))
+             (get-buffer enlight-buffer-name)
+             (not (get-buffer-window (get-buffer enlight-buffer-name) t)))
+    (kill-buffer (get-buffer enlight-buffer-name))
+    (setq me/dashboard-buffer nil)))
 
 (defun me/dashboard--launch (fn)
   "Run FN from the dashboard, then kill the originating dashboard buffer.
