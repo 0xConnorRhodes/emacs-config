@@ -68,13 +68,13 @@ this machine even when the active buffer is remote (TRAMP)."
   (let ((default-directory (expand-file-name "~/")))
     (eshell '(4))))
 
-(defun me/ghostel-local-exec (buf-name program &optional args)
+(defun me/ghostel-local-exec (buf-name program &optional args dir)
   "Open a fresh Ghostel buffer BUF-NAME and run PROGRAM with ARGS in it.
-The process always starts on the local machine: `default-directory' is
-bound to `~/' so a remote (TRAMP) `default-directory' in the selected
-buffer can't leak into `ghostel-exec' (which honors it via
-`start-file-process') and run PROGRAM on the remote host.  Each call
-makes a brand-new buffer.
+DIR (default `~/') is the working directory PROGRAM starts in; it is
+always treated as a local path, overriding the selected buffer's
+`default-directory' so a remote (TRAMP) dir can't leak into
+`ghostel-exec' (which honors it via `start-file-process') and run
+PROGRAM on the remote host.  Each call makes a brand-new buffer.
 
 `let*' (not `let') is load-bearing: a plain `let' evaluates every init
 form BEFORE any binding takes effect, so `generate-new-buffer' would
@@ -84,8 +84,8 @@ default-directory)' returns non-nil and it spawns the process via
 TRAMP.  Symptom: invoking `SPC d m' from a Ghostel buffer that's
 already an ET session to mainframe fails with \"Tramp failed to
 connect\".  `let*' binds `default-directory' first, so the new buffer
-inherits the local `~/' instead."
-  (let* ((default-directory (expand-file-name "~/"))
+inherits the local DIR instead."
+  (let* ((default-directory (expand-file-name (or dir "~/")))
          (buf (generate-new-buffer buf-name)))
     (switch-to-buffer buf)
     (ghostel-exec buf program args)))
@@ -111,6 +111,19 @@ Mirrors `me/ghostel-vplay' but for audiobooks — mpv runs with
 Runs an eternal terminal connection via `et -p 00000 m`."
   (interactive)
   (me/ghostel-local-exec "*mainframe*" "et" '("-p" "00000" "m")))
+
+(defun me/ghostel-claude-notes ()
+  "Open a fresh Ghostel buffer running Claude Code in the ~/notes vault.
+Runs `claude --dangerously-skip-permissions' (the same as the `cld'
+eshell alias) so it operates without per-action confirmation prompts.
+The process starts in ~/notes so Claude's working directory is the
+notes vault rather than the home dir.  Each call creates a brand-new
+buffer named `*claude*<N>' (killed on exit via
+`ghostel-kill-buffer-on-exit')."
+  (interactive)
+  (me/ghostel-local-exec "*claude*" "claude"
+                          '("--dangerously-skip-permissions")
+                          "~/notes/"))
 
 (defun me/ghostel-send-escape ()
   "Send a raw ESC (0x1B) to the terminal process in this ghostel buffer.
@@ -204,6 +217,10 @@ Modeled on the meow--setup-eat-eshell shim in meow-shims.el."
    '("dg" . me/terminal)
    '("dp" . me/ghostel-vplay)
    '("db" . me/ghostel-abookplay)
-   '("dm" . me/ghostel-mainframe)))
+   '("dm" . me/ghostel-mainframe)
+   ;; SPC i m — Claude Code in a Ghostel buffer, working dir ~/notes.
+   ;; `i h' (browsel-gemini-send) is the other AI-dispatch key under this
+   ;; prefix, so the LLM tools are grouped under SPC i.
+   '("i m" . me/ghostel-claude-notes)))
 
 (provide 'terminal)
