@@ -38,6 +38,17 @@
 (defvar meow-insert-enter-hook)
 (defvar meow-insert-exit-hook)
 (defvar meow-mode-state-list)
+;; `ghostel--pid' (buffer-local) is the OS pid of a ghostel terminal's
+;; child process; `me/vplay--auto-lock' polls it for an mpv child.
+(defvar ghostel--pid)
+;; `me/locked-mode' (the buffer-local lock flag + its minor-mode command)
+;; lives in locked-mode.el, which init.el requires AFTER this file — so
+;; declare both for a clean byte-compile (they exist at runtime).
+(defvar me/locked-mode)
+(declare-function me/locked-mode "locked-mode")
+;; `meow-insert-mode' restores the vplay buffer to its pre-lock typing
+;; state after an auto-unlock (declared, not required-at-load).
+(declare-function meow-insert-mode "meow-core")
 ;; `meow-leader-define-key' lives in meow-helpers, which meow.el loads
 ;; *after* meow-keymap. Waiting on `meow-keymap' (as windows-setup.el does
 ;; for keymap *variables*) would fire before meow-helpers exists →
@@ -84,20 +95,145 @@ default-directory)' returns non-nil and it spawns the process via
 TRAMP.  Symptom: invoking `SPC d m' from a Ghostel buffer that's
 already an ET session to mainframe fails with \"Tramp failed to
 connect\".  `let*' binds `default-directory' first, so the new buffer
-inherits the local DIR instead."
+inherits the local DIR instead.
+
+Returns the new buffer (previously this returned `ghostel-exec's process
+object); `me/ghostel-vplay' uses it to attach buffer-local auto-lock state."
   (let* ((default-directory (expand-file-name (or dir "~/")))
          (buf (generate-new-buffer buf-name)))
     (switch-to-buffer buf)
-    (ghostel-exec buf program args)))
+    (ghostel-exec buf program args)
+    buf))
 
 (defun me/ghostel-vplay ()
   "Open a fresh Ghostel terminal buffer running `vplay'.
 Each call creates a brand-new buffer (named `*vplay*<N>'), so multiple
 vplay instances can run side by side.  The buffer is killed when vplay
 exits (`ghostel-kill-buffer-on-exit' defaults to t) so it doesn't
-linger on a `[Process exited]' screen."
+linger on a `[Process exited]' screen.
+
+The buffer is marked for mpv auto-locking (see `me/vplay--setup-auto-lock'):
+while an mpv child is playing it is sealed exactly as if you had pressed
+`s-l' (`me/locked-mode'), and released again when mpv exits — so stray
+keystrokes never reach the player yet the TUI stays interactive between
+videos.  A manual `s-l' during playback is respected: the timer will not
+fight you (see `me/vplay--auto-lock-tick')."
   (interactive)
-  (me/ghostel-local-exec "*vplay*" "vplay"))
+  (let ((buf (me/ghostel-local-exec "*vplay*" "vplay")))
+    (when (bufferp buf)
+      (with-current-buffer buf
+        (me/vplay--setup-auto-lock)))))
+
+;;; --- vplay mpv auto-lock -------------------------------------------------
+;; vplay runs as the direct child of a ghostel PTY; when you pick a video it
+;; `self.suspend()'s its Textual UI and `subprocess.Popen's mpv as ITS child,
+;; so mpv renders into the SAME ghostel buffer (there is no separate "mpv
+;; buffer" — the vplay buffer simply becomes the player).  We want that buffer
+;; to auto-lock for the duration of playback, mirroring `s-l'.
+;;
+;; There is no ghostel hook for "the terminal child forked mpv": vplay is
+;; launched via `ghostel-exec' with shell integration OFF, so the OSC 133
+;; command hooks (`ghostel-command-start/finish-functions') never fire, and
+;; mpv isn't a new ghostel process.  So we poll: a low-frequency timer watches
+;; the vplay buffer's `ghostel--pid' for an mpv child via `pgrep' and toggles
+;; the lock.  vplay isn't packaged in nix (per-host `uv tool' install, absent
+;; on mainframe), so an emacs-only solution is also the only one with a
+;; consistent deploy path (forge emacs/ → live via the out-of-store symlink).
+;;
+;; The timer self-cancels once no auto-lock buffer remains, and respects a
+;; manual `s-l' override: unlock mid-playback and it leaves you alone until
+;; mpv exits; it also never unlocks a buffer you locked yourself.
+
+(defvar-local me/vplay--auto-lock nil
+  "Non-nil on a ghostel buffer that should auto-lock while mpv plays.
+Set buffer-locally by `me/vplay--setup-auto-lock'; the poll timer
+`me/vplay--auto-lock-tick' only acts on buffers with this flag.
+Survives ghostel's title-driven buffer renames (it is buffer-local,
+not name-based).")
+
+(defvar-local me/vplay--auto-locked nil
+  "Non-nil while the auto-lock timer itself currently holds the lock.
+Distinguishes a timer-driven lock from a manual `s-l': if you unlock
+during playback (`me/locked-mode' off but this flag still set) the tick
+treats it as an override and will not re-lock, clearing the flag once
+mpv exits.  Likewise the tick never unlocks a buffer it did not lock
+(manual lock with this flag nil).")
+
+(defvar me/vplay--auto-lock-timer nil
+  "Repeating timer driving `me/vplay--auto-lock-tick'.
+Nil while no auto-lock buffer is alive (it self-cancels).")
+
+(defvar me/vplay-auto-lock-interval 0.5
+  "Seconds between mpv-child checks for a live vplay buffer.
+0.5 s keeps the lock near-instant on mpv start while costing ~one
+`pgrep' per tick (the timer only runs while a vplay buffer is alive).
+Set before launching vplay; the interval is read at timer creation.")
+
+(defun me/vplay--setup-auto-lock ()
+  "Mark the current buffer for mpv auto-locking and start the poll timer.
+Called by `me/ghostel-vplay' in the freshly created vplay buffer."
+  (setq me/vplay--auto-lock t)
+  (setq me/vplay--auto-locked nil)
+  ;; Drop our flags when the buffer dies so the self-cancel check never
+  ;; sees a stale opt-in (ghostel kills the buffer on vplay exit).
+  (add-hook 'kill-buffer-hook #'me/vplay--auto-lock-cleanup nil t)
+  (unless me/vplay--auto-lock-timer
+    (setq me/vplay--auto-lock-timer
+          (run-at-time nil me/vplay-auto-lock-interval
+                       #'me/vplay--auto-lock-tick))))
+
+(defun me/vplay--auto-lock-cleanup ()
+  "Drop this buffer's auto-lock flags (buffer-local `kill-buffer-hook')."
+  (setq me/vplay--auto-lock nil
+        me/vplay--auto-locked nil))
+
+(defun me/vplay--mpv-child-p (pid)
+  "Return non-nil if PID has a live child process named exactly \"mpv\".
+mpv is vplay's direct child (`subprocess.Popen' under Textual
+`self.suspend'), so `pgrep -P PID -x mpv' is an exact playback signal.
+Returns nil when `pgrep' is unavailable, so the feature degrades to a
+no-op instead of erroring every tick on a host without it."
+  (and (integerp pid)
+       (executable-find "pgrep")
+       (eq 0 (call-process "pgrep" nil nil nil
+                           "-P" (number-to-string pid) "-x" "mpv"))))
+
+(defun me/vplay--auto-lock-tick ()
+  "Poll every auto-lock vplay buffer: lock while mpv runs, unlock on exit.
+See `me/vplay--auto-lock' for the override semantics.  Self-cancels
+`me/vplay--auto-lock-timer' once no live buffer is opted in.  On a
+timer-driven unlock the buffer is returned to meow INSERT (its pre-lock
+state) so the vplay TUI is immediately interactive again."
+  (let ((any nil))
+    (dolist (buf (buffer-list))
+      (when (buffer-live-p buf)
+        (with-current-buffer buf
+          (when (bound-and-true-p me/vplay--auto-lock)
+            (setq any t)
+            (let ((mpv (me/vplay--mpv-child-p
+                        (bound-and-true-p ghostel--pid))))
+              (cond
+               ;; mpv just started and we don't manage it yet: seal it.
+               ((and mpv (not me/locked-mode)
+                     (not me/vplay--auto-locked))
+                (me/locked-mode 1)
+                (setq me/vplay--auto-locked t))
+               ;; mpv exited and we hold the lock: hand control back, and
+               ;; restore the insert/semi-char typing state we displaced.
+               ((and (not mpv) me/locked-mode me/vplay--auto-locked)
+                (me/locked-mode -1)
+                (setq me/vplay--auto-locked nil)
+                (when (and (fboundp 'meow-insert-mode)
+                           (bound-and-true-p meow-mode))
+                  (meow-insert-mode 1)))
+               ;; mpv exited after a manual mid-playback unlock: just drop
+               ;; our flag, never touch the lock or state ourselves.
+               ((and (not mpv) me/vplay--auto-locked)
+                (setq me/vplay--auto-locked nil))))))))
+    (unless any
+      (when (timerp me/vplay--auto-lock-timer)
+        (cancel-timer me/vplay--auto-lock-timer))
+      (setq me/vplay--auto-lock-timer nil))))
 
 (defun me/ghostel-abookplay ()
   "Open a fresh Ghostel terminal buffer running `abookplay'.
