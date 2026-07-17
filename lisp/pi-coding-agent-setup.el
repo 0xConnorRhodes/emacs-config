@@ -29,10 +29,12 @@
 (declare-function pi-coding-agent--setup-session        "pi-coding-agent")
 (declare-function pi-coding-agent--show-session-buffers "pi-coding-agent")
 (declare-function pi-coding-agent-quit                  "pi-coding-agent-input")
+(declare-function pi-coding-agent--get-chat-buffer      "pi-coding-agent-ui")
 (defvar pi-coding-agent-transport)
 (defvar pi-coding-agent-external-command)
 (defvar pi-coding-agent-chat-mode-map)
 (defvar pi-coding-agent-input-mode-map)
+(defvar pi-coding-agent-quit-without-confirmation)
 
 ;;; --- in-session devsession job identity --------------------------------
 ;; Stamped buffer-locally on BOTH the chat and input buffers when a job is
@@ -279,22 +281,24 @@ gone jobs are hidden (raw-attach only speaks the pi harness's bridge)."
 ;;; --- in-session retire (C-c r) ------------------------------------------
 
 (defun me/pi-coding-agent-retire-job ()
-  "Retire the devsession job attached to this pi-coding-agent session.
+  "Retire the devsession job attached to this pi-coding-agent session, then quit.
 Runs `cloud-devsession rm <id>' on the job's host: stops the agent (the
 systemd unit is SIGTERM'd, pi exits, the bridge tears down), marks the job
 gone, and KEEPS the worktree so `cloud-devsession approve' still works.
 Reads the job's host + session-id from this buffer's buffer-locals (set
 when the session was opened); asks for confirmation; runs asynchronously
-so Emacs never blocks.  After the rm, the raw-attach pipe EOFs and
-pi-coding-agent marks the session ended on its own -- no Emacs-side kill."
+so Emacs never blocks.  On a successful rm the chat/input windows are
+closed automatically (pi-coding-agent-quit, without its running-process
+prompt -- we just stopped the agent deliberately)."
   (interactive)
-  (let ((host me/pi-coding-agent--job-host)
+  (let* ((chat-buf (pi-coding-agent--get-chat-buffer))
+         (host me/pi-coding-agent--job-host)
         (sid me/pi-coding-agent--job-session-id)
         (label me/pi-coding-agent--job-label))
     (unless (and host sid)
       (user-error "This buffer isn't attached to a cloud-devsession job"))
     (unless (y-or-n-p
-             (format "Retire job %s/%s? Stops the agent on %s; the worktree is kept (approve still works). "
+             (format "Retire job %s/%s? Stops the agent on %s, then closes this session; the worktree is kept (approve still works). "
                      (or label "?") sid host))
       (user-error "Retire cancelled"))
     (let* ((default-directory (expand-file-name "~/"))
@@ -314,7 +318,12 @@ pi-coding-agent marks the session ended on its own -- no Emacs-side kill."
              (when (buffer-live-p (process-buffer proc))
                (kill-buffer (process-buffer proc)))
              (if (eq code 0)
-                 (message "retired %s/%s" (or label "?") sid)
+                 (progn
+                   (message "retired %s/%s" (or label "?") sid)
+                   (when (buffer-live-p chat-buf)
+                     (with-current-buffer chat-buf
+                       (let ((pi-coding-agent-quit-without-confirmation t))
+                         (pi-coding-agent-quit)))))
                (message "retire %s/%s failed (exit %d): %s"
                         (or label "?") sid code out)))))))))
 
@@ -325,9 +334,11 @@ pi-coding-agent marks the session ended on its own -- no Emacs-side kill."
 (with-eval-after-load 'pi-coding-agent
   (dolist (map (list pi-coding-agent-chat-mode-map
                      pi-coding-agent-input-mode-map))
-    (define-key map (kbd "C-c r") #'me/pi-coding-agent-retire-job)
-    (define-key map (kbd "C-c q") #'pi-coding-agent-quit))
-  ;; Quit moves off the bare `q' (easy to brush while browsing) to `C-c q'.
+    (define-key map (kbd "C-c C-r") #'me/pi-coding-agent-retire-job)
+    (define-key map (kbd "C-c C-q") #'pi-coding-agent-quit))
+  ;; `C-c C-r' shadows pi-coding-agent's built-in "resume session" (still
+  ;; reachable via the C-c C-p menu).  Quit moves off the bare `q' (easy to
+  ;; brush while browsing) to `C-c C-q'.
   (define-key pi-coding-agent-chat-mode-map (kbd "q") nil))
 
 (provide 'pi-coding-agent-setup)
