@@ -171,25 +171,35 @@ reattaches to the live session, replaying recent buffered events."
       (setq worktree-path (plist-get job :worktree_path))
       (unless worktree-path
         (user-error "job %S has no worktree_path on the server" session-id))))
-  ;; Set the GLOBAL transport defaults so the freshly-created chat buffer
-  ;; (which reads them before we can localise it) starts in external mode
-  ;; pointed at this job.  We then freeze them buffer-local so a subsequent
-  ;; attach to a different job never disturbs this buffer's reads.
-  (setq pi-coding-agent-transport 'external)
-  (setq pi-coding-agent-external-command
-        (list "ssh" host me-pi-coding-agent-remote-bin "raw-attach" session-id))
+  ;; `pi-coding-agent-transport'/`-external-command' are `defvar-local', so
+  ;; a plain `setq' would bind them in THIS (calling) buffer only; the
+  ;; freshly-created chat buffer would still read the global default
+  ;; ('subprocess), skip external mode, and run the remote `pi' lookup that
+  ;; has no pi on the laptop.  Use `setq-default' so the new chat buffer
+  ;; inherits 'external + this job's pipe command during setup, then restore
+  ;; the default afterwards so a later upstream `M-x pi-coding-agent' (local
+  ;; subprocess) is unaffected.
+  (setq-default pi-coding-agent-transport 'external)
+  (setq-default pi-coding-agent-external-command
+                (list "ssh" host me-pi-coding-agent-remote-bin "raw-attach" session-id))
   (let* ((tramp-dir (format "/ssh:%s:%s" host worktree-path))
          (default-directory tramp-dir)
          (chat-buf (condition-case err
                        (pi-coding-agent--setup-session tramp-dir)
                      (error
-                      (setq pi-coding-agent-transport 'subprocess)
+                      (setq-default pi-coding-agent-transport 'subprocess)
+                      (setq-default pi-coding-agent-external-command nil)
                       (signal (car err) (cdr err))))))
+    ;; Freeze per-buffer so a later attach to a different job (which
+    ;; setq-defaults again) never disturbs this chat buffer's transport.
     (with-current-buffer chat-buf
       (setq-local pi-coding-agent-transport 'external)
       (setq-local pi-coding-agent-external-command
                   (list "ssh" host me-pi-coding-agent-remote-bin
                         "raw-attach" session-id)))
+    ;; External mode was only needed for this setup; restore the default.
+    (setq-default pi-coding-agent-transport 'subprocess)
+    (setq-default pi-coding-agent-external-command nil)
     (pi-coding-agent--show-session-buffers
      chat-buf (buffer-local-value 'pi-coding-agent--input-buffer chat-buf))
     chat-buf))
