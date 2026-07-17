@@ -316,7 +316,7 @@ pi-coding-agent marks the session ended on its own -- no Emacs-side kill."
              (if (eq code 0)
                  (message "retired %s/%s" (or label "?") sid)
                (message "retire %s/%s failed (exit %d): %s"
-                        (or label "?") sid code out))))))))))
+                        (or label "?") sid code out)))))))))
 
 ;; In-session devsession keybindings, in BOTH the chat and input mode maps so
 ;; they work whether you're reading the conversation or composing.  Applied
