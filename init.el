@@ -7,6 +7,7 @@
 (add-to-list 'load-path (expand-file-name "lisp/" user-emacs-directory))
 (add-to-list 'load-path (expand-file-name "lisp/org/" user-emacs-directory))
 (add-to-list 'load-path (expand-file-name "lisp/browsel/" user-emacs-directory))
+(add-to-list 'load-path (expand-file-name "lisp/pi-coding-agent/" user-emacs-directory))
 (require 'package-setup)
 
 ;;; --- core editor / UI defaults ------------------------------------------
@@ -82,6 +83,7 @@
 (require 'dictation)
 (require 'locked-mode)
 (require 'browsel-setup)
+(require 'pi-coding-agent-setup)
 
 ;;; --- reload config -------------------------------------------------------
 ;; Force-reloads init.el plus every lisp/ module so edits anywhere in the
@@ -118,7 +120,8 @@
                      ;; defconst/defun updates never land on reload.  Force
                      ;; load-file the personal backends directly.
                      ("browsel-common" . "lisp/browsel/")
-                     ("browsel-gemini" . "lisp/browsel/")))
+                     ("browsel-gemini" . "lisp/browsel/")
+                     ("pi-coding-agent-setup" . "lisp/")))
     (load-file (expand-file-name (concat (cdr file) (car file) ".el")
                                  user-emacs-directory)))
   (message "Forge config reloaded."))
