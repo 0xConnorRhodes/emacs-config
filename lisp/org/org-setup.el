@@ -78,8 +78,9 @@ The note is saved as ~/notes/q/<yymmdd>-<hhmmss>.org, created empty."
 
 ;;; --- Daily note ----------------------------------------------------------
 ;; SPC m d opens today's daily note under ~/notes as an org file. The notes
-;; are created ahead of time by a nightly hazelnut job (see
-;; modules/hazelnut/config.toml -> create_daily_note/),
+;; are created ahead of time by a nightly systemd timer (see
+;; the nightly-job definition -> create-daily-note, running
+;; a create_daily_note.py script),
 ;; NOT by Emacs: if a note is missing, Emacs raises an error instead of
 ;; silently creating a duplicate, which makes a notes-syncd sync gap obvious.
 ;; Each note also carries Yesterday / Tomorrow file links (rendered from the
