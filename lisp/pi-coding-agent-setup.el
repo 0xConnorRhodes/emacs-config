@@ -28,8 +28,22 @@
 
 (declare-function pi-coding-agent--setup-session        "pi-coding-agent")
 (declare-function pi-coding-agent--show-session-buffers "pi-coding-agent")
+(declare-function pi-coding-agent-quit                  "pi-coding-agent-input")
 (defvar pi-coding-agent-transport)
 (defvar pi-coding-agent-external-command)
+(defvar pi-coding-agent-chat-mode-map)
+(defvar pi-coding-agent-input-mode-map)
+
+;;; --- in-session devsession job identity --------------------------------
+;; Stamped buffer-locally on BOTH the chat and input buffers when a job is
+;; opened, so in-session commands (retire via `C-c r') work from either pane
+;; without re-selecting the job in the minibuffer.
+(defvar-local me/pi-coding-agent--job-host nil
+  "SSH host of the cloud-devsession job this buffer's session is attached to.")
+(defvar-local me/pi-coding-agent--job-session-id nil
+  "cloud-devsession session-id this buffer's session is attached to.")
+(defvar-local me/pi-coding-agent--job-label nil
+  "Label of the cloud-devsession job this buffer's session is attached to.")
 
 ;;; --- declarative dependency ensure --------------------------------------
 ;; pi-coding-agent (vendored) requires transient >= 0.9.0, but Emacs bundles an
@@ -142,7 +156,7 @@ Returns nil on any failure (ssh down, parse error)."
 
 ;;; --- open a server-side Pi session in Emacs -----------------------------
 
-(defun me/pi-coding-agent-open-job (host session-id &optional worktree-path)
+(defun me/pi-coding-agent-open-job (host session-id &optional worktree-path label)
   "Open a native pi-coding-agent session for cloud-devsession job SESSION-ID.
 
 HOST is the SSH host running cloud-devsession; the JSON-RPC pipe is
@@ -190,13 +204,22 @@ reattaches to the live session, replaying recent buffered events."
                       (setq-default pi-coding-agent-transport 'subprocess)
                       (setq-default pi-coding-agent-external-command nil)
                       (signal (car err) (cdr err))))))
-    ;; Freeze per-buffer so a later attach to a different job (which
+    ;; Freeze transport per-buffer so a later attach to a different job (which
     ;; setq-defaults again) never disturbs this chat buffer's transport.
     (with-current-buffer chat-buf
       (setq-local pi-coding-agent-transport 'external)
       (setq-local pi-coding-agent-external-command
                   (list "ssh" host me-pi-coding-agent-remote-bin
                         "raw-attach" session-id)))
+    ;; Stamp the job identity on BOTH panes so in-session commands (retire via
+    ;; `C-c r') work whether you're reading the chat or composing in the input.
+    (let ((input-buf (buffer-local-value 'pi-coding-agent--input-buffer chat-buf)))
+      (dolist (b (list chat-buf input-buf))
+        (when (buffer-live-p b)
+          (with-current-buffer b
+            (setq-local me/pi-coding-agent--job-host host)
+            (setq-local me/pi-coding-agent--job-session-id session-id)
+            (setq-local me/pi-coding-agent--job-label label)))))
     ;; External mode was only needed for this setup; restore the default.
     (setq-default pi-coding-agent-transport 'subprocess)
     (setq-default pi-coding-agent-external-command nil)
@@ -250,7 +273,62 @@ gone jobs are hidden (raw-attach only speaks the pi harness's bridge)."
                 (user-error "Job is queued -- it starts when a run slot opens")
               (me/pi-coding-agent-open-job host
                                            (plist-get job :session_id)
-                                           (plist-get job :worktree_path)))))))))
+                                           (plist-get job :worktree_path)
+                                           (plist-get job :label)))))))))
+
+;;; --- in-session retire (C-c r) ------------------------------------------
+
+(defun me/pi-coding-agent-retire-job ()
+  "Retire the devsession job attached to this pi-coding-agent session.
+Runs `cloud-devsession rm <id>' on the job's host: stops the agent (the
+systemd unit is SIGTERM'd, pi exits, the bridge tears down), marks the job
+gone, and KEEPS the worktree so `cloud-devsession approve' still works.
+Reads the job's host + session-id from this buffer's buffer-locals (set
+when the session was opened); asks for confirmation; runs asynchronously
+so Emacs never blocks.  After the rm, the raw-attach pipe EOFs and
+pi-coding-agent marks the session ended on its own -- no Emacs-side kill."
+  (interactive)
+  (let ((host me/pi-coding-agent--job-host)
+        (sid me/pi-coding-agent--job-session-id)
+        (label me/pi-coding-agent--job-label))
+    (unless (and host sid)
+      (user-error "This buffer isn't attached to a cloud-devsession job"))
+    (unless (y-or-n-p
+             (format "Retire job %s/%s? Stops the agent on %s; the worktree is kept (approve still works). "
+                     (or label "?") sid host))
+      (user-error "Retire cancelled"))
+    (let* ((default-directory (expand-file-name "~/"))
+           (buf (generate-new-buffer (format " *devsession rm %s*" sid))))
+      (message "retiring %s/%s…" (or label "?") sid)
+      (make-process
+       :name (format "devsession-rm-%s" sid)
+       :buffer buf
+       :connection-type 'pipe
+       :command (list "ssh" host me-pi-coding-agent-remote-bin "rm" sid)
+       :sentinel
+       (lambda (proc _event)
+         (when (memq (process-status proc) '(exit signal))
+           (let ((code (process-exit-status proc))
+                 (out (with-current-buffer (process-buffer proc)
+                        (string-trim (buffer-string)))))
+             (when (buffer-live-p (process-buffer proc))
+               (kill-buffer (process-buffer proc)))
+             (if (eq code 0)
+                 (message "retired %s/%s" (or label "?") sid)
+               (message "retire %s/%s failed (exit %d): %s"
+                        (or label "?") sid code out))))))))))
+
+;; In-session devsession keybindings, in BOTH the chat and input mode maps so
+;; they work whether you're reading the conversation or composing.  Applied
+;; after pi-coding-agent loads (it is lazy).  `C-c <letter>' is the
+;; user-reserved keyspace (Emacs convention); fine for a personal config.
+(with-eval-after-load 'pi-coding-agent
+  (dolist (map (list pi-coding-agent-chat-mode-map
+                     pi-coding-agent-input-mode-map))
+    (define-key map (kbd "C-c r") #'me/pi-coding-agent-retire-job)
+    (define-key map (kbd "C-c q") #'pi-coding-agent-quit))
+  ;; Quit moves off the bare `q' (easy to brush while browsing) to `C-c q'.
+  (define-key pi-coding-agent-chat-mode-map (kbd "q") nil))
 
 (provide 'pi-coding-agent-setup)
 ;;; pi-coding-agent-setup.el ends here
