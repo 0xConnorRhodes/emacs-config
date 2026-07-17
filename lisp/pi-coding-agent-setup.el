@@ -24,6 +24,7 @@
 (require 'subr-x)                       ; string-trim
 (require 'json)
 (require 'package)                     ; package-installed-p / package-install / package-alist (always loaded; package-setup runs first)
+(require 'cl-lib)                      ; cl-remove-if-not (roster filtering)
 
 (declare-function pi-coding-agent--setup-session        "pi-coding-agent")
 (declare-function pi-coding-agent--show-session-buffers "pi-coding-agent")
@@ -128,7 +129,9 @@ Returns nil on any failure (ssh down, parse error)."
     (and raw
          (not (string-empty-p raw))
          (condition-case nil
-             (append (json-read-from-string raw) nil)
+             (let ((json-object-type 'plist)
+                   (json-array-type 'list))
+               (json-read-from-string raw))
            (error nil)))))
 
 (defun me/pi-coding-agent--find-job (session-id)
@@ -193,6 +196,51 @@ reattaches to the live session, replaying recent buffered events."
 
 ;;;###autoload
 (defalias 'me/pi-coding-agent-attach #'me/pi-coding-agent-open-job)
+
+;;; --- roster: pick a job from a completion buffer -----------------------
+
+(defun me/pi-coding-agent--job-display (job)
+  "Completion-candidate string for a JOB plist (from `cloud-devsession list')."
+  (let* ((status  (or (plist-get job :status) "?"))
+         (label   (or (plist-get job :label) "?"))
+         (sid     (or (plist-get job :session_id) "?"))
+         (harness (or (plist-get job :harness) "?"))
+         (prompt  (string-trim (or (plist-get job :initial_prompt) "")))
+         (mark    (pcase status ("running" "●") ("queued" "○") (_ "·")))
+         (prompt1 (truncate-string-to-width
+                   (replace-regexp-in-string "[\n\r]+" " " prompt) 56 0 nil t)))
+    (format "%s %-16s %-10s %-42s %s" mark label harness sid prompt1)))
+
+;;;###autoload
+(defun me/pi-coding-agent-attach-job ()
+  "Pick a running cloud-devsession job from a completion buffer and attach.
+Lists running (and queued) `pi'-harness jobs from `cloud-devsession list'
+over SSH; selecting a running job opens it in the native pi-coding-agent
+UI via `me/pi-coding-agent-open-job'.  Queued jobs are shown with a hollow
+marker but cannot be attached until promoted to a run slot.  Non-pi and
+gone jobs are hidden (raw-attach only speaks the pi harness's bridge)."
+  (interactive)
+  (let ((host me-pi-coding-agent-host))
+    (unless (and host (not (string-empty-p host)))
+      (user-error "Set `me-pi-coding-agent-host' to the cloud-devsession SSH host"))
+    (let* ((all (or (me/pi-coding-agent--list-jobs)
+                    (user-error "`cloud-devsession list' failed (ssh down?)")))
+           (show (cl-remove-if-not
+                  (lambda (j)
+                    (and (equal (plist-get j :harness) "pi")
+                         (member (plist-get j :status) '("running" "queued"))))
+                  all)))
+      (if (null show)
+          (message "no running/queued pi jobs")
+        (let* ((cands (mapcar (lambda (j) (cons (me/pi-coding-agent--job-display j) j)) show))
+               (choice (completing-read "Attach to devsession job: " (mapcar #'car cands) nil t))
+               (job (cdr (assoc choice cands))))
+          (when job
+            (if (equal (plist-get job :status) "queued")
+                (user-error "Job is queued -- it starts when a run slot opens")
+              (me/pi-coding-agent-open-job host
+                                           (plist-get job :session_id)
+                                           (plist-get job :worktree_path)))))))))
 
 (provide 'pi-coding-agent-setup)
 ;;; pi-coding-agent-setup.el ends here
