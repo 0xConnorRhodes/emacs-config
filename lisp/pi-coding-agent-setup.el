@@ -1,0 +1,198 @@
+;;; pi-coding-agent-setup.el --- load the vendored fork + devsession attach -*- lexical-binding: t; -*-
+;;;
+;;; pi-coding-agent is vendored at lisp/pi-coding-agent/ (forked from
+;;; dnouri/pi-coding-agent upstream @ v2.6.0, commit 2b6a27f).  This private
+;;; fork carries a narrow "external transport" extension (see
+;;; pi-coding-agent-core.el): instead of spawning `pi --mode rpc' itself,
+;;; the session can run an arbitrary argv as the JSON-RPC pipe.  We use that
+;;; to point each session at a *persistent, server-side* Pi via
+;;; `ssh HOST cloud-devsession raw-attach <id>' — Emacs becomes a
+;;; reconnectable client, and closing the laptop leaves the agent running
+;;; under its mainframe systemd supervisor (cloud-devsession R20/R21).
+;;;
+;;; The chat buffer's `default-directory' is the job worktree's TRAMP path,
+;;; so `RET' on a file in tool output opens the right remote file on demand
+;;; (nothing auto-opens; primary review stays the cloud-devsession
+;;; approve -> local `git pull' loop).
+;;;
+;;; P2 (this file) ships the transport + a low-level open primitive plus a
+;;; minimal interactive attach (prompts for a session id).  P3 will add the
+;;; Emacs-native roster (consult over `cloud-devsession list') that calls
+;;; `me/pi-coding-agent-open-job' for the selected job, replacing the `dvs'
+;;; TUI entirely.
+
+(require 'subr-x)                       ; string-trim
+(require 'json)
+(require 'package)                     ; package-installed-p / package-install / package-alist (always loaded; package-setup runs first)
+
+(declare-function pi-coding-agent--setup-session        "pi-coding-agent")
+(declare-function pi-coding-agent--show-session-buffers "pi-coding-agent")
+(defvar pi-coding-agent-transport)
+(defvar pi-coding-agent-external-command)
+
+;;; --- declarative dependency ensure --------------------------------------
+;; pi-coding-agent (vendored) requires transient >= 0.9.0, but Emacs bundles an
+;; older copy.  `use-package' :ensure cannot self-heal this: a built-in always
+;; reads as "installed", so we check the version and install/upgrade from the
+;; archive explicitly, binding `package-install-upgrade-built-in' so the
+;; built-in may be replaced.  This file is required from init.el, so the check
+;; runs at every startup with zero imperative steps; the upgrade is active
+;; after the next restart, like any package install.  (The binding is scoped,
+;; not global, so only this install may replace a built-in.)
+(defconst me/pi-coding-agent--min-transient '(0 9 0)
+  "Minimum transient version (as a version list) required by the vendored
+pi-coding-agent.  Compared with `version-list-<'.")
+
+(defvar package-install-upgrade-built-in)   ; declared special so `let' binds it dynamically; defined in package.el
+
+;; Skip entirely under `noninteractive' (batch, incl. byte-compilation) so the
+;; require from init.el never performs package I/O at compile time.
+(unless noninteractive
+  ;; Install/upgrade transient from the archive when the *installed* (elpa)
+  ;; copy is absent or older than required.  We deliberately do NOT use
+  ;; `package-installed-p': it counts the older BUILT-IN transient as
+  ;; satisfying any version, so it would skip the upgrade and leave
+  ;; pi-coding-agent loading the built-in (0.7.x).  `package-alist' lists only
+  ;; actually-installed packages, so it reflects the real elpa copy.  Idempotent
+  ;; once a sufficient version is installed.  `package-install-upgrade-built-in'
+  ;; is bound so the built-in may be replaced; the upgrade is active after the
+  ;; next restart.
+  (let ((installed (when-let* ((cell (assq 'transient package-alist)))
+                     (package-desc-version (cadr cell)))))
+    (when (or (not installed)
+              (version-list-< installed me/pi-coding-agent--min-transient))
+      (condition-case err
+          (let ((package-install-upgrade-built-in t))
+            (package-install 'transient)
+            (message "pi-coding-agent: upgraded transient to >= 0.9.0; restart Emacs to activate"))
+        (error
+         ;; Never let a package-archive hiccup block startup: warn with a
+         ;; fallback recipe instead.  The declarative path is what runs normally.
+         (display-warning
+          'pi-coding-agent
+          (format "Could not auto-upgrade transient to >= 0.9.0 (required by the\nvendored pi-coding-agent): %s\nSet `package-install-upgrade-built-in' to t, then M-x package-install RET transient RET."
+                  (error-message-string err))
+          :warning))))))
+
+;;; --- config --------------------------------------------------------------
+
+(defgroup me-pi-coding-agent nil
+  "pi-coding-agent vendored fork + cloud-devsession attach integration."
+  :group 'tools)
+
+(defcustom me-pi-coding-agent-host "m"
+  "SSH host running `cloud-devsession' (the server-side Pi supervisor).
+Empty string means run locally."
+  :type 'string
+  :group 'me-pi-coding-agent)
+
+(defcustom me-pi-coding-agent-remote-bin "cloud-devsession"
+  "Name/path of the cloud-devsession binary on the remote host."
+  :type 'string
+  :group 'me-pi-coding-agent)
+
+;;; --- package load --------------------------------------------------------
+
+(use-package transient          )   ; dep of pi-coding-agent (built into Emacs 29+)
+(use-package md-ts-mode           )   ; markdown tree-sitter (chat/input buffers)
+(use-package markdown-table-wrap  )   ; pretty pipe tables
+
+;; Vendored in lisp/pi-coding-agent/ (on `load-path' via init.el); `:ensure nil'
+;; because it isn't on an archive.  NOT demanded: the package pulls in
+;; tree-sitter grammars and a transient>=0.9.0 check, so we load it lazily on
+;; first attach (`require' inside `me/pi-coding-agent-open-job') rather than at
+;; startup.  The three deps above are ensured-installed at startup (global
+;; `use-package-always-ensure') but likewise not loaded until then.
+;;
+;; Prereq on the laptop Emacs: transient >= 0.9.0.  Emacs bundles an older
+;; copy; set `package-install-upgrade-built-in' to t and install/upgrade
+;; `transient' from MELPA once, then restart.  (See the vendored README.org.)
+(use-package pi-coding-agent :ensure nil)
+
+;;; --- cloud-devsession job lookup ----------------------------------------
+
+(defun me/pi-coding-agent--list-jobs ()
+  "Return the `cloud-devsession list' job list (plists), or nil.
+Runs `cloud-devsession list' over SSH (or locally) and JSON-decodes it.
+Returns nil on any failure (ssh down, parse error)."
+  (let* ((default-directory (expand-file-name "~/"))
+         (cmd (concat me-pi-coding-agent-remote-bin " list"))
+         (argv (if (string-empty-p me-pi-coding-agent-host)
+                   (list "sh" "-c" cmd)
+                 (list "ssh" me-pi-coding-agent-host cmd)))
+         (raw (condition-case nil
+                 (string-trim
+                  (shell-command-to-string
+                   (mapconcat #'shell-quote-argument argv " ")))
+               (error nil))))
+    (and raw
+         (not (string-empty-p raw))
+         (condition-case nil
+             (append (json-read-from-string raw) nil)
+           (error nil)))))
+
+(defun me/pi-coding-agent--find-job (session-id)
+  "Return the job plist for SESSION-ID from `cloud-devsession list', or nil."
+  (seq-find (lambda (j)
+              (equal session-id (plist-get j :session_id)))
+            (me/pi-coding-agent--list-jobs)))
+
+;;; --- open a server-side Pi session in Emacs -----------------------------
+
+(defun me/pi-coding-agent-open-job (host session-id &optional worktree-path)
+  "Open a native pi-coding-agent session for cloud-devsession job SESSION-ID.
+
+HOST is the SSH host running cloud-devsession; the JSON-RPC pipe is
+`ssh HOST cloud-devsession raw-attach SESSION-ID' (external transport).
+WORKTREE-PATH is the job's worktree on HOST (absolute); the chat buffer's
+`default-directory' is set to its TRAMP path so file navigation from tool
+output opens the right remote file.  When WORKTREE-PATH is nil it is
+looked up via `cloud-devsession list'.
+
+The server-side Pi keeps running after Emacs disconnects (it is supervised
+by a cloud-devsession systemd unit); re-calling this for the same job
+reattaches to the live session, replaying recent buffered events."
+  (interactive
+   (list me-pi-coding-agent-host
+         (read-string "cloud-devsession session id: ")))
+  ;; Load the vendored package lazily (see the use-package form above): pulls
+  ;; md-ts-mode + grammars and runs the transient>=0.9.0 check now, not at
+  ;; startup.  Idempotent once loaded.
+  (require 'pi-coding-agent)
+  (unless (and host (not (string-empty-p host)))
+    (user-error "Set `me-pi-coding-agent-host' (the cloud-devsession SSH host)"))
+  (unless worktree-path
+    (let ((job (me/pi-coding-agent--find-job session-id)))
+      (unless job
+        (user-error "no cloud-devsession job found for session id %S" session-id))
+      (setq worktree-path (plist-get job :worktree_path))
+      (unless worktree-path
+        (user-error "job %S has no worktree_path on the server" session-id))))
+  ;; Set the GLOBAL transport defaults so the freshly-created chat buffer
+  ;; (which reads them before we can localise it) starts in external mode
+  ;; pointed at this job.  We then freeze them buffer-local so a subsequent
+  ;; attach to a different job never disturbs this buffer's reads.
+  (setq pi-coding-agent-transport 'external)
+  (setq pi-coding-agent-external-command
+        (list "ssh" host me-pi-coding-agent-remote-bin "raw-attach" session-id))
+  (let* ((tramp-dir (format "/ssh:%s:%s" host worktree-path))
+         (default-directory tramp-dir)
+         (chat-buf (condition-case err
+                       (pi-coding-agent--setup-session tramp-dir)
+                     (error
+                      (setq pi-coding-agent-transport 'subprocess)
+                      (signal (car err) (cdr err))))))
+    (with-current-buffer chat-buf
+      (setq-local pi-coding-agent-transport 'external)
+      (setq-local pi-coding-agent-external-command
+                  (list "ssh" host me-pi-coding-agent-remote-bin
+                        "raw-attach" session-id)))
+    (pi-coding-agent--show-session-buffers
+     chat-buf (buffer-local-value 'pi-coding-agent--input-buffer chat-buf))
+    chat-buf))
+
+;;;###autoload
+(defalias 'me/pi-coding-agent-attach #'me/pi-coding-agent-open-job)
+
+(provide 'pi-coding-agent-setup)
+;;; pi-coding-agent-setup.el ends here
