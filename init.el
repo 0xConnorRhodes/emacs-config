@@ -107,6 +107,7 @@
                    ("sessions-setup" . "lisp/")
                    ("meow-tutor-ergo" . "lisp/")
                     ("terminal" . "lisp/")
+                     ("devsession" . "lisp/")
                      ("eshell-conf" . "lisp/")
                      ("enlight-config" . "lisp/")
                      ("dictation" . "lisp/")
