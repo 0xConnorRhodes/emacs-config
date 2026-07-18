@@ -76,6 +76,7 @@
 (require 'sessions-setup)
 (require 'meow-tutor-ergo)
 (require 'terminal)
+(require 'devsession)
 (require 'eshell-conf)
 (require 'enlight-config)
 (require 'dictation)
