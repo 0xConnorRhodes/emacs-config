@@ -621,8 +621,8 @@ To understand the behavior better, do the following exercise:
   j  meow-left    S  meow-goto-line     f  meow-change
   l  meow-right   w  meow-block         F  meow-change-line
   u  meow-back-word  q  meow-join      t  meow-delete
-  o  meow-next-word  g  meow-grab      T  meow-eldoc
-  U  back-symbol  G  meow-pop-grab      c  meow-save
+  o  meow-next-word  g  isearch-forward  T  meow-eldoc
+  U  back-symbol  G  isearch-backward   c  meow-save
   O  next-symbol  p  meow-cancel-sel    C  meow-save-clipboard
   y  meow-search  P  meow-pop-selection v  meow-yank-dwim
   /  meow-visit   m  meow-kmacro        V  meow-yank-pop-dwim
@@ -636,6 +636,7 @@ To understand the behavior better, do the following exercise:
   '  smart-reverse .  end-of-thing       B  split-line
                    <  inner-of-thing     [  indent-left
                    >  bounds-of-thing    ]  indent-right
+  -  beginning-of-buffer  _  end-of-buffer
                    nf comment  ;f save-buffer
 ================================================================
 ")
