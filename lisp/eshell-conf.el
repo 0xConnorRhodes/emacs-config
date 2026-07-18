@@ -94,6 +94,18 @@
     (add-to-list 'exec-path dir)
     (setenv "PATH" (concat dir ":" (getenv "PATH")))))
 
+;;; --- `e': open files (find-file) ----------------------------------------
+;; `alias e find-file $1' breaks two things: `$*'/`$1' forwarding bundles
+;; args into a list for Lisp targets (see learnings/eshell-alias-forwards-
+;; args-as-list-to-lisp.md), and alias names are treated as external commands
+;; during completion, which sets `pcomplete-remote-file-ignore' and disables
+;; TRAMP tab completion.  `eshell/e' fixes both — same as typing `find-file'.
+(declare-function find-file "files" (filename))
+
+(defun eshell/e (&rest args)
+  "Open each file in ARGS with `find-file'."
+  (mapc #'find-file args))
+
 ;;; --- zoxide: frequency-ranked directory jumping -------------------------
 ;; zoxide.el wraps the `zoxide' binary (installed via Homebrew on the
 ;; traveller — see hosts/traveller/setup.py).  Two eshell commands mirror the
