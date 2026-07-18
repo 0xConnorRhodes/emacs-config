@@ -327,6 +327,51 @@ prompt -- we just stopped the agent deliberately)."
                (message "retire %s/%s failed (exit %d): %s"
                         (or label "?") sid code out)))))))))
 
+;;; --- in-session approve (C-c C-a) ---------------------------------------
+
+(defun me/pi-coding-agent-approve-job ()
+  "Approve (ship) the devsession job attached to this pi-coding-agent session.
+Runs `cloud-devsession approve <id>' on the job's host: the agent is asked
+for a conventional-commit message, the session's work is squashed into one
+commit with that message, rebased onto the base branch, and pushed.  On
+success the work is on the base branch of the remote -- pull your local
+clone to land it (the agent itself is left running; use `C-c C-r' to retire
+it once you've confirmed the push).  Reads the job's host + session-id from
+this buffer's buffer-locals; asks for confirmation; runs asynchronously so
+Emacs never blocks during the agent's commit-message turn."
+  (interactive)
+  (let ((host me/pi-coding-agent--job-host)
+        (sid me/pi-coding-agent--job-session-id)
+        (label me/pi-coding-agent--job-label))
+    (unless (and host sid)
+      (user-error "This buffer isn't attached to a cloud-devsession job"))
+    (unless (y-or-n-p
+             (format "Approve job %s/%s? Asks the agent for a commit message, squashes the work onto %s's base, and pushes. "
+                     (or label "?") sid host))
+      (user-error "Approve cancelled"))
+    (let* ((default-directory (expand-file-name "~/"))
+           (buf (generate-new-buffer (format " *devsession approve %s*" sid))))
+      (message "approving %s/%s (asking the agent for a commit message)…" (or label "?") sid)
+      (make-process
+       :name (format "devsession-approve-%s" sid)
+       :buffer buf
+       :connection-type 'pipe
+       :command (list "ssh" host me-pi-coding-agent-remote-bin "approve" sid)
+       :sentinel
+       (lambda (proc _event)
+         (when (memq (process-status proc) '(exit signal))
+           (let* ((code (process-exit-status proc))
+                  (out (with-current-buffer (process-buffer proc)
+                         (string-trim (buffer-string)))))
+             (when (buffer-live-p (process-buffer proc))
+               (kill-buffer (process-buffer proc)))
+             (if (eq code 0)
+                 (let ((last (car (last (split-string out "\n" t)))))
+                   (message "approved %s/%s: %s; pull your local %s repo"
+                            (or label "?") sid (or last out) (or label "?")))
+               (message "approve %s/%s failed (exit %d): %s"
+                        (or label "?") sid code out)))))))))
+
 ;; In-session devsession keybindings, in BOTH the chat and input mode maps so
 ;; they work whether you're reading the conversation or composing.  Applied
 ;; after pi-coding-agent loads (it is lazy).  `C-c <letter>' is the
@@ -335,6 +380,7 @@ prompt -- we just stopped the agent deliberately)."
   (dolist (map (list pi-coding-agent-chat-mode-map
                      pi-coding-agent-input-mode-map))
     (define-key map (kbd "C-c C-r") #'me/pi-coding-agent-retire-job)
+    (define-key map (kbd "C-c C-a") #'me/pi-coding-agent-approve-job)
     (define-key map (kbd "C-c C-q") #'pi-coding-agent-quit))
   ;; `C-c C-r' shadows pi-coding-agent's built-in "resume session" (still
   ;; reachable via the C-c C-p menu).  Quit moves off the bare `q' (easy to
