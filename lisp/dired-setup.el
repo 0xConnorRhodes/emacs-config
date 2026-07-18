@@ -58,31 +58,63 @@
   ;; directory can be opened in-place.
   (put 'dired-find-alternate-file 'disabled nil))
 
-;;; --- ijkl motion helpers (yazi/ranger-style) -------------------------------
-;; Dired buffers live in Meow's motion state (Meow falls back to motion
-;; state for any mode whose a-z keys aren't self-insert).  Motion state
-;; swallows unbound keys via `[t]' with higher precedence than
-;; `dired-mode-map' (see learnings/meow-state-keymaps-swallow-unbound-keys.md),
-;; so the ijkl binds live in `meow-motion-state-keymap' (keybinds.el) and
-;; dispatch through these dired-aware commands.  `i'/`k' already do up/down
-;; via `meow-prev'/`meow-next', so only `l' (descend) and `j' (parent) need
-;; wrappers.
-(defun me/dired-enter ()
-  "Open file or descend into directory under point.
-Meow motion-state `l' for Dired.  Falls back to `meow-line' in other
-motion-state modes (help, proced, ...)."
-  (interactive)
-  (if (derived-mode-p 'dired-mode)
-      (dired-find-file)
-    (call-interactively #'meow-line)))
+;;; --- ijkl motion dispatchers (yazi/ranger-style) --------------------------
+;; Motion-state buffers (dired, vplay, enlight, ...) share a single
+;; `meow-motion-state-keymap' (bound in keybinds.el) whose `i'/`k' do
+;; up/down via `meow-prev'/`meow-next'.  `l' (descend/open) and `j' (parent
+;; dir) route through `me/motion-enter'/`me/motion-up' below, which dispatch
+;; on the current major mode via `me/motion-enter-alist'/`me/motion-up-alist'.
+;; Each motion-state mode registers its own descend/parent command there;
+;; unregistered modes fall back to `meow-line'/`meow-left' so help/proced/...
+;; still get cursor motion.
+;;
+;; Why these live in the motion-state keymap and not the mode's local map:
+;; `meow-motion-state-keymap' is in `emulation-mode-map-alists', which has
+;; higher precedence than `current-local-map', so an explicit `j'/`l' binding
+;; there wins over anything in `dired-mode-map' / `me/vplay-mode-map'.
+;; (Motion state is a sparse, NON-suppressed map: only its explicitly-bound
+;; keys — `i'/`k'/`j'/`l'/`W'/... — are claimed; the rest fall through to the
+;; local map.  See learnings/meow-state-keymaps-swallow-unbound-keys.md.)
 
-(defun me/dired-up ()
-  "Go to parent directory (yazi/ranger-style `j').
-Falls back to `meow-left' in non-Dired motion-state modes."
+(defvar me/motion-enter-alist
+  '((dired-mode . dired-find-file))
+  "Alist mapping major-mode symbols to their motion-state `l' command.
+`l' is bound in `meow-motion-state-keymap' (keybinds.el) and dispatches
+through `me/motion-enter'; the command for the current mode (matched
+via `derived-mode-p') is called interactively.  Unregistered modes fall
+back to `meow-line'.  Lets any motion-state mode (dired, vplay, ...)
+claim the `l' descend/open key without editing this file.")
+
+(defvar me/motion-up-alist
+  '((dired-mode . dired-up-directory))
+  "Alist mapping major-mode symbols to their motion-state `j' command.
+See `me/motion-enter-alist' for the matching rules; unregistered modes
+fall back to `meow-left'.")
+
+(defun me/motion--lookup (alist)
+  "Return the command in ALIST for the current major mode, or nil.
+ALIST entries are (MAJOR-MODE-SYMBOL . COMMAND); the first entry whose
+car satisfies `derived-mode-p' wins."
+  (catch 'found
+    (dolist (entry alist)
+      (when (derived-mode-p (car entry))
+        (throw 'found (cdr entry))))))
+
+(defun me/motion-enter ()
+  "Open/descend the entry under point — Meow motion-state `l'.
+Dispatches on `me/motion-enter-alist' (derived-mode match); falls back
+to `meow-line' in unregistered motion-state modes."
   (interactive)
-  (if (derived-mode-p 'dired-mode)
-      (dired-up-directory)
-    (call-interactively #'meow-left)))
+  (call-interactively
+   (or (me/motion--lookup me/motion-enter-alist) #'meow-line)))
+
+(defun me/motion-up ()
+  "Go to parent directory — Meow motion-state `j'.
+Dispatches on `me/motion-up-alist' (derived-mode match); falls back to
+`meow-left' in unregistered motion-state modes."
+  (interactive)
+  (call-interactively
+   (or (me/motion--lookup me/motion-up-alist) #'meow-left)))
 
 ;;; --- return to Eshell on `q' ----------------------------------------------
 ;; When Dired is launched from an Eshell buffer (e.g. via the `d' alias ->
@@ -157,8 +189,9 @@ shell\".  Otherwise behave exactly like the default `q' (`quit-window')."
 ;; `q' is rebound in `dired-mode-map' so it returns to the launching
 ;; Eshell (see `me/dired-quit').  The ijkl motion keys (i/k/j/l) are bound
 ;; in `meow-motion-state-keymap' from keybinds.el and dispatch through
-;; `me/dired-enter'/`me/dired-up'; they are intentionally NOT repeated here
-;; since Meow's motion-state keymap has higher precedence.
+;; `me/motion-enter'/`me/motion-up' (consulting `me/motion-enter-alist' /
+;; `me/motion-up-alist'); they are intentionally NOT repeated here since
+;; Meow's motion-state keymap has higher precedence.
 (with-eval-after-load 'dired
   (define-key dired-mode-map (kbd "q") #'me/dired-quit))
 

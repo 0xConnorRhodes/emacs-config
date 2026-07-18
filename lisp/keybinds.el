@@ -27,9 +27,9 @@
 (declare-function meow-escape-or-normal-modal "meow-command")
 (declare-function eldoc-doc-buffer        "eldoc")
 (declare-function browsel-gemini-send     "browsel-gemini" (url))
-;; Dired ijkl motion helpers (defined in dired-setup.el, loaded first).
-(declare-function me/dired-enter          "dired-setup")
-(declare-function me/dired-up             "dired-setup")
+;; Motion-state ijkl dispatchers (defined in dired-setup.el, loaded first).
+(declare-function me/motion-enter          "dired-setup")
+(declare-function me/motion-up             "dired-setup")
 (defvar meow-cheatsheet-layout)
 (defvar meow-cheatsheet-layout-qwerty)
 (defvar meow-char-thing-table)
@@ -426,16 +426,18 @@ Ends the current recording if one is in progress; otherwise starts one."
       '("e w" . eww))
 
   ;; Motion keys from https://joshblais.com/blog/meow-in-emacs/
-  ;; `l'/`j' dispatch through `me/dired-enter'/`me/dired-up' so the ijkl
-  ;; inverted-T acts yazi/ranger-style in Dired (l = descend/open,
-  ;; j = parent dir); in other motion-state modes they fall back to
-  ;; `meow-line'/`meow-left'.
+  ;; `l'/`j' dispatch through `me/motion-enter'/`me/motion-up' so the ijkl
+  ;; inverted-T acts yazi/ranger-style across motion-state modes (dired,
+  ;; vplay, ...): l = descend/open, j = parent dir.  Each mode registers
+  ;; its own descend/parent command in `me/motion-enter-alist' /
+  ;; `me/motion-up-alist' (dired-setup.el); unregistered modes fall back
+  ;; to `meow-line'/`meow-left'.
   (meow-motion-define-key
    '("W" . meow-next-word)
    '("^" . back-to-indentation)
    '("L" . (lambda () (interactive) (meow-line 1) (meow-reverse)))
-   '("l" . me/dired-enter)
-   '("j" . me/dired-up)
+   '("l" . me/motion-enter)
+   '("j" . me/motion-up)
    '("M" . meow-mark-symbol)
    '("v" . meow-search)
    '("V" . meow-visit)
