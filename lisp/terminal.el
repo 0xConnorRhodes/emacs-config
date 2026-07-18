@@ -97,8 +97,7 @@ object); callers that need the buffer can use it."
 
 (defun me/ghostel-abookplay ()
   "Open a fresh Ghostel terminal buffer running `abookplay'.
-Mirrors `me/ghostel-vplay' but for audiobooks — mpv runs with
---no-video so playback stays in the terminal without a window."
+mpv runs with --no-video so playback stays in the terminal without a window."
   (interactive)
   (me/ghostel-local-exec "*abookplay*" "abookplay"))
 
