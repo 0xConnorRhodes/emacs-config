@@ -18,6 +18,9 @@
 # transient (saved popup state)
 /transient/
 
+# tree-sitter grammar cache (compiled .dylib/.so grammars)
+/tree-sitter/
+
 # state
 places
 recentf
