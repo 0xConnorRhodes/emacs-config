@@ -320,8 +320,8 @@ Ends the current recording if one is in progress; otherwise starts one."
      '("F" . meow-goto-line)
     '("w" . meow-block)
     '("q" . meow-join)
-    '("g" . meow-grab)
-    '("G" . meow-pop-grab)
+    '("g" . isearch-forward)
+    '("G" . isearch-backward)
     '("p" . meow-cancel-selection)
     '("P" . meow-pop-selection)
 
@@ -392,7 +392,9 @@ Ends the current recording if one is in progress; otherwise starts one."
   (meow-normal-define-key
    '("~" . me/toggle-case-region)
    '(":" . execute-extended-command)
-   '("^" . back-to-indentation))
+   '("^" . back-to-indentation)
+   '("-" . beginning-of-buffer)
+   '("_" . end-of-buffer))
 
   ;; Leader keys from https://joshblais.com/blog/meow-in-emacs/
   ;; (built-in commands only; package-dependent binds omitted)
