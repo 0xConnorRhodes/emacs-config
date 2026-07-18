@@ -343,8 +343,6 @@ Modeled on the meow--setup-eat-eshell shim in meow-shims.el."
 ;;   SPC d p — fresh Ghostel terminal running vplay (video TUI)
 ;;   SPC d b — fresh Ghostel terminal running abookplay (audiobook TUI)
 ;;   SPC d m — fresh Ghostel terminal connected to the mainframe (et -p 00000 m)
-;;   SPC d s — dvs TUI (devsession supervisor)         [devsession.el]
-;;   SPC d e — dispatch a new devsession                [devsession.el]
 ;; TUI apps launched from Eshell are still routed to Ghostel via
 ;; `ghostel-eshell-visual-command-mode' (see eshell-conf.el).
 (with-eval-after-load 'meow
