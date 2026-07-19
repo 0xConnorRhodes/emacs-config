@@ -110,6 +110,16 @@ is in `me/cycle-skip-buffer-names' is passed over."
 (global-set-key (kbd "s-U") #'tab-previous)
 (global-set-key (kbd "s-O") #'tab-next)
 
+;; Globe/Fn + f toggles native macOS fullscreen (the green-button style).
+;; The NS port maps the Globe key to an Emacs modifier via
+;; `ns-function-modifier'; Hyper (`H-') is the usual choice.  Fn still
+;; works as the multimedia-key modifier on the function row (e.g. Fn+F1 for
+;; brightness).  `toggle-frame-fullscreen' respects `ns-use-native-fullscreen'.
+(when (eq system-type 'darwin)
+  (setq ns-function-modifier 'hyper)
+  (setq ns-use-native-fullscreen t)
+  (global-set-key (kbd "H-f") #'toggle-frame-fullscreen))
+
 ;; Cmd+c / Cmd+x / Cmd+v = standard macOS copy / cut / paste.  These plain
 ;; Emacs commands need an active region for copy/cut.  They are also installed
 ;; into the meow state keymaps in `meow-setup' — a plain `global-set-key' is
@@ -469,7 +479,13 @@ Ends the current recording if one is in progress; otherwise starts one."
                        meow-insert-state-keymap))
       (define-key map (kbd "s-c") #'kill-ring-save)
       (define-key map (kbd "s-x") #'kill-region)
-      (define-key map (kbd "s-v") #'yank)))
+      (define-key map (kbd "s-v") #'yank))
+    ;; Globe-f (H-f): same swallowing issue as Cmd+c/x/v above.
+    (when (eq system-type 'darwin)
+      (dolist (map (list meow-normal-state-keymap
+                         meow-motion-state-keymap
+                         meow-insert-state-keymap))
+        (define-key map (kbd "H-f") #'toggle-frame-fullscreen))))
 
 (use-package meow
   ;; Tracked via `:vc' (git master) rather than MELPA: the MELPA-released
