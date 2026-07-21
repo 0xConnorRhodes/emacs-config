@@ -84,6 +84,11 @@
 (require 'locked-mode)
 (require 'browsel-setup)
 
+;; Personal knobs (harness/model/build flags). Loaded LAST so it can
+;; override the defcustom defaults defined above.  Lives at the config
+;; root (not lisp/), so load by path rather than `require'.
+(load-file (expand-file-name "custom-options.el" user-emacs-directory))
+
 ;;; --- reload config -------------------------------------------------------
 ;; Force-reloads init.el plus every lisp/ module so edits anywhere in the
 ;; config are picked up without restarting Emacs. `load-file' bypasses the
@@ -122,7 +127,9 @@
                      ("browsel-common" . "lisp/browsel/")
                      ("browsel-gemini" . "lisp/browsel/")))
     (load-file (expand-file-name (concat (cdr file) (car file) ".el")
-                                 user-emacs-directory)))
+                                 user-emacs-directory))
+    ;; custom-options.el lives at the config root (not lisp/).
+    (load-file (expand-file-name "custom-options.el" user-emacs-directory)))
   (message "Forge config reloaded."))
 (custom-set-variables
  ;; custom-set-variables was added by Custom.
