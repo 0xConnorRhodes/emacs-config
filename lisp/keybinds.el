@@ -25,6 +25,7 @@
 (declare-function meow-start-kmacro       "meow-command")
 (declare-function meow-end-kmacro         "meow-command")
 (declare-function meow-escape-or-normal-modal "meow-command")
+(declare-function meow-keypad              "meow-keypad")
 (declare-function eldoc-doc-buffer        "eldoc")
 (declare-function browsel-gemini-send     "browsel-gemini" (url))
 ;; Motion-state ijkl dispatchers (defined in dired-setup.el, loaded first).
@@ -468,6 +469,14 @@ Ends the current recording if one is in progress; otherwise starts one."
     (meow-normal-define-key '("s-k" . meow-escape-or-normal-modal))
     (meow-motion-define-key '("s-k" . meow-escape-or-normal-modal))
     (define-key meow-insert-state-keymap (kbd "s-k") #'meow-escape-or-normal-modal)
+    ;; Cmd+SPC in insert state opens the meow leader keymenu directly, so a
+    ;; full leader key sequence (e.g. `SPC b b') is reachable without first
+    ;; dropping to normal state.  `meow-keypad' is exactly what plain SPC runs
+    ;; in normal/motion state; it records the current (insert) state in
+    ;; `meow--keypad-previous-state', so after the leader command runs (or is
+    ;; quit) meow restores insert state.  (On macOS this needs Spotlight's
+    ;; Cmd+SPC shortcut cleared, or the event never reaches Emacs.)
+    (define-key meow-insert-state-keymap (kbd "s-SPC") #'meow-keypad)
     ;; Cmd+c / Cmd+x / Cmd+v: install into every meow state keymap so they
     ;; survive the `suppress-keymap' swallow in normal/keypad/beacon states
     ;; (insert/motion are transparent, but binding there too is harmless and
