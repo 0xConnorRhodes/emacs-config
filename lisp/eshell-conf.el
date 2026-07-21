@@ -58,11 +58,13 @@
 ;; buffer-local `ghostel-kill-buffer-on-exit', and ghostel's exit sentinel
 ;; then kills the buffer when it's non-nil.
 (with-eval-after-load 'em-term
-  (add-to-list 'eshell-visual-commands "opencode")
-  (add-to-list 'eshell-visual-commands "claude")
-  (add-to-list 'eshell-visual-commands "et")
-  (add-to-list 'eshell-visual-commands "agy")
-  (add-to-list 'eshell-visual-commands "android-release")
+  (dolist (cmd '("opencode"
+                 "claude"
+                 "et"
+                 "agy"
+                 "pi"
+                 "android-release"))
+    (add-to-list 'eshell-visual-commands cmd))
   (setq eshell-destroy-buffer-when-process-dies t))
 
 ;; Machine-local PATH: this config is shared across machines via the forge
