@@ -9,7 +9,8 @@
 ;;; built-in `ansi-term' / `term' entry points are aliased to it too.
 ;;; Ghostel is reachable via `SPC d g' (plain shell); `SPC d p' opens
 ;;; the `vplay' video library browser (a native Emacs list buffer, see
-;;; lisp/vplay.el). It is also used behind the scenes for full-screen TUI apps
+;;; lisp/vplay.el) and the `abook' audiobook browser (lisp/abook.el). They are
+;;; also used behind the scenes for full-screen TUI apps
 ;;; that misbehave in eshell — `ghostel-eshell-visual-command-mode'
 ;;; (enabled in eshell-conf.el) routes those to a fresh Ghostel buffer
 ;;; automatically.
@@ -94,12 +95,6 @@ object); callers that need the buffer can use it."
     (switch-to-buffer buf)
     (ghostel-exec buf program args)
     buf))
-
-(defun me/ghostel-abookplay ()
-  "Open a fresh Ghostel terminal buffer running `abookplay'.
-mpv runs with --no-video so playback stays in the terminal without a window."
-  (interactive)
-  (me/ghostel-local-exec "*abookplay*" "abookplay"))
 
 (defun me/ghostel-mainframe ()
   "Open a fresh Ghostel terminal buffer connected to the mainframe.
@@ -200,7 +195,7 @@ Modeled on the meow--setup-eat-eshell shim in meow-shims.el."
 ;;   SPC d d — fresh Eshell (each call starts a new session)
 ;;   SPC d g — fresh Ghostel terminal (plain shell)
 ;;   SPC d p — vplay video library browser (native Emacs list; see vplay.el)
-;;   SPC d b — fresh Ghostel terminal running abookplay (audiobook TUI)
+;;   SPC d b — abook audiobook library browser (native Emacs list; abook.el)
 ;;   SPC d m — fresh Ghostel terminal connected to the mainframe (et -p 00000 m)
 ;;   SPC d e — queue a devsession (CouchDB + prompt buffer)
 ;;   SPC d j — attach to a running devsession (Ghostel + dtach)
@@ -211,7 +206,7 @@ Modeled on the meow--setup-eat-eshell shim in meow-shims.el."
    '("dd" . me/eshell)
    '("dg" . me/terminal)
    '("dp" . me/vplay)
-   '("db" . me/ghostel-abookplay)
+   '("db" . me/abook)
    '("dm" . me/ghostel-mainframe)
    ;; SPC i m — Claude Code in a Ghostel buffer, working dir ~/notes.
    ;; `i h' (browsel-gemini-send) is the other AI-dispatch key under this
