@@ -63,6 +63,7 @@
                  "et"
                  "agy"
                  "pi"
+                 "vtb"
                  "android-release"))
     (add-to-list 'eshell-visual-commands cmd))
   (setq eshell-destroy-buffer-when-process-dies t))
