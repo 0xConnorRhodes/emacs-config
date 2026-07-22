@@ -77,7 +77,7 @@ The note is saved as ~/notes/q/<yymmdd>-<hhmmss>.org, created empty."
     (find-file path)))
 
 ;;; --- Daily note ----------------------------------------------------------
-;; SPC m d opens today's daily note under ~/notes as an org file. The notes
+;; SPC m d opens today's daily note under ~/notes/dn as an org file. The notes
 ;; are created ahead of time by a nightly systemd timer (see
 ;; modules/jobs/zk-cron.nix -> create-daily-note, running
 ;; scripts/cron/create_daily_note.py),
@@ -86,14 +86,14 @@ The note is saved as ~/notes/q/<yymmdd>-<hhmmss>.org, created empty."
 ;; Each note also carries Yesterday / Tomorrow file links (rendered from the
 ;; template) for day-to-day navigation.
 
-(defconst me/daily-note-dir (expand-file-name "~/notes")
-  "Directory holding daily notes named dn_<yymmdd>.org.")
+(defconst me/daily-note-dir (expand-file-name "~/notes/dn")
+  "Directory holding daily notes named <yymmdd>.org.")
 
 (defun me/daily-note--visit (stamp)
   "Visit the daily note for YYMMDD STAMP, or signal an error if missing.
 The server creates notes ahead of time, so a missing note means sync
 trouble — refuse to create it here."
-  (let ((path (expand-file-name (concat "dn_" stamp ".org") me/daily-note-dir)))
+  (let ((path (expand-file-name (concat stamp ".org") me/daily-note-dir)))
     (if (file-exists-p path)
         (find-file path)
       (user-error "Daily note missing: %s (check notes-syncd)" path))))
