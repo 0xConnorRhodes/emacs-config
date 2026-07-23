@@ -78,6 +78,7 @@
 (require 'terminal)
 (require 'vplay)
 (require 'abook)
+(require 'pod)
 (require 'eshell-conf)
 (require 'devsession)
 (require 'enlight-config)
