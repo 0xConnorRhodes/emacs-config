@@ -196,6 +196,7 @@ Modeled on the meow--setup-eat-eshell shim in meow-shims.el."
 ;;   SPC d g — fresh Ghostel terminal (plain shell)
 ;;   SPC d p — vplay video library browser (native Emacs list; see vplay.el)
 ;;   SPC d b — abook audiobook library browser (native Emacs list; abook.el)
+;;   SPC d c — pod podcast library browser (native Emacs list; pod.el)
 ;;   SPC d m — fresh Ghostel terminal connected to the mainframe (et -p 00000 m)
 ;;   SPC d e — queue a devsession (CouchDB + prompt buffer)
 ;;   SPC d j — attach to a running devsession (Ghostel + dtach)
@@ -207,6 +208,7 @@ Modeled on the meow--setup-eat-eshell shim in meow-shims.el."
    '("dg" . me/terminal)
    '("dp" . me/vplay)
    '("db" . me/abook)
+   '("dc" . me/pod)
    '("dm" . me/ghostel-mainframe)
    ;; SPC i m — Claude Code in a Ghostel buffer, working dir ~/notes.
    ;; `i h' (browsel-gemini-send) is the other AI-dispatch key under this
