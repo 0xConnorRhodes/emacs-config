@@ -29,8 +29,20 @@
   (org-blank-before-new-entry '((heading . nil) (plain-list-item . nil)))
   (org-catch-invisible-edits 'show-and-error)
   :hook
+  ;; `electric-indent-local-mode' is disabled per-buffer (in the lambda
+  ;; below) so plain RET inserts a clean newline.  With it on (the global
+  ;; default), `newline' is followed by `org-indent-line', which pads the
+  ;; new line with leading spaces to match the surrounding element: a
+  ;; continuation line under a list item, or any line under a manually-
+  ;; indented paragraph, comes out shifted by several spaces.
+  ;; `org-adapt-indentation' = nil does NOT prevent this -- it only governs
+  ;; rule 3 (headline-relative indent); rules 1 & 2 (sibling / parent) still
+  ;; fire.  The intentional bullet continuation (`org-return' on an item,
+  ;; meow `D', `s-RET') calls `org-insert-item' directly and is unaffected.
   (org-mode . visual-line-mode)
-  (org-mode . (lambda () (setq line-spacing 0.15))))
+  (org-mode . (lambda ()
+                (setq line-spacing 0.15)
+                (electric-indent-local-mode -1))))
 
 ;;; --- Meeting notes -------------------------------------------------------
 ;; SPC m t creates a new meeting note under ~/notes/mt as an org file.
