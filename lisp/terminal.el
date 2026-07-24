@@ -30,7 +30,6 @@
 (declare-function ghostel-semi-char-mode "ghostel")
 (declare-function ghostel-emacs-mode     "ghostel")
 (declare-function ghostel-send-string    "ghostel")
-(declare-function ghostel-send-C-c       "ghostel")
 (declare-function ghostel-exec           "ghostel")
 (declare-function ghostel--rebuild-semi-char-keymap "ghostel")
 (declare-function meow-leader-define-key "meow-helpers")
@@ -166,15 +165,6 @@ Modeled on the meow--setup-eat-eshell shim in meow-shims.el."
   ;; C-; clears the visible screen (preserves scrollback).  Bound on the
   ;; base map so it is inherited by every input mode that parents it.
   (define-key ghostel-mode-map (kbd "C-;") #'ghostel-clear)
-  ;; C-S-c sends a raw C-c (SIGINT / 0x03) to the terminal process.
-  ;; `C-c' itself is in `ghostel-keymap-exceptions' so it passes through
-  ;; to Emacs (used as the `C-c C-c' interrupt / `C-c C-t' copy-mode
-  ;; prefix), so there is no single-chord way to interrupt the running
-  ;; program.  C-S-c fills that gap: semi-char mode only binds `C-<letter>'
-  ;; (no shift variant), so C-S-c is unbound there and falls through to
-  ;; this base-map binding in every input mode.  meow insert doesn't bind
-  ;; it either, so the lookup reaches here from insert state too.
-  (define-key ghostel-mode-map (kbd "C-S-c") #'ghostel-send-C-c)
   ;; S-<escape> sends a raw ESC (0x1B) to the PTY.  Bare <escape> is
   ;; swallowed by meow's insert state, so this is the way to cancel/close
   ;; menus in TUIs like opencode.
