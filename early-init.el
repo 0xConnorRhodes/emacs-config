@@ -23,6 +23,11 @@
 ;; takes effect until the .elc happens to be regenerated).
 (setq load-prefer-newer t)
 
+;; Redirect Customize's writes out of init.el into a dedicated file and
+;; load it early so any saved customizations apply before init.el runs.
+(setq custom-file (locate-user-emacs-file "custom-vars.el"))
+(load custom-file 'noerror 'nomessage)
+
 ;; Restore saved window geometry before the initial frame is created, so the
 ;; first frame appears at the remembered size/position with no flicker.
 (add-to-list 'load-path (expand-file-name "lisp/" user-emacs-directory))
