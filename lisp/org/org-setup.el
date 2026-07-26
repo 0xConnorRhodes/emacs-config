@@ -44,6 +44,48 @@
                 (setq line-spacing 0.15)
                 (electric-indent-local-mode -1))))
 
+;;; --- reveal.js presentations (org-re-reveal) ----------------------------
+;; Export Org documents to reveal.js HTML slide decks.  From an org buffer,
+;; `C-c C-e' then the `v v' sub-menu (set by `org-re-reveal-keys', default
+;; ?v ?v ?b ?s) offers save-as-HTML / open-in-browser / subtree exports.
+;; org-re-reveal is the maintained fork of org-reveal (GitLab: oer/org-re-reveal,
+;; mirrored on MELPA).
+;;
+;; `org-re-reveal-root' defaults to "./reveal.js", which only renders when a
+;; local reveal.js checkout sits beside the exported HTML.  Point it at the
+;; jsDelivr CDN so exported decks are self-contained and play anywhere without
+;; vendoring reveal.js.  Per-document overrides: `#+REVEAL_THEME:',
+;; `#+REVEAL_TRANS:', `#+REVEAL_EXTRA_CSS:' etc.
+(declare-function org-re-reveal-define-backend "org-re-reveal")
+(declare-function org-export-get-backend       "ox")
+
+(use-package org-re-reveal
+  :after org
+  :custom
+  ;; jsDelivr serves reveal.js over the CDN so exported decks are
+  ;; self-contained (no local reveal.js checkout beside the HTML).
+  (org-re-reveal-root "https://cdn.jsdelivr.net/npm/reveal.js")
+  ;; Auto-version-guessing only works for a LOCAL root (it reads
+  ;; dist/reveal.js on disk).  With a remote URL you MUST pin the major
+  ;; version, else export aborts with "Remote URL ... does not work with
+  ;; version guessing".  "4" covers reveal.js 4.x and 5.x.
+  (org-re-reveal-revealjs-version "4")
+  :config
+  ;; The export backend + dispatch-menu keys are registered from
+  ;; `org-re-reveal-keys'' `:set' setter (`org-re-reveal-define-menu'),
+  ;; which only fires on a customize-set-value — NOT on a plain package
+  ;; load.  Register explicitly so `C-c C-e v v …' is available without
+  ;; the user first touching a custom variable.  Guarded so reloading
+  ;; org-setup does not re-register a live backend.
+  (unless (org-export-get-backend 're-reveal)
+    (org-re-reveal-define-backend)))
+
+(use-package htmlize
+  ;; Optional companion: gives exported source blocks their syntax colours.
+  ;; Without it org emits unstyled <pre> in the reveal deck.  Loads when
+  ;; ox-html (the parent backend) loads.
+  :after ox-html)
+
 ;;; --- Meeting notes -------------------------------------------------------
 ;; SPC m t creates a new meeting note under ~/notes/mt as an org file.
 
