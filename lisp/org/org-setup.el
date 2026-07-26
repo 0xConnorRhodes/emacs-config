@@ -68,8 +68,9 @@
   ;; Auto-version-guessing only works for a LOCAL root (it reads
   ;; dist/reveal.js on disk).  With a remote URL you MUST pin the major
   ;; version, else export aborts with "Remote URL ... does not work with
-  ;; version guessing".  "4" covers reveal.js 4.x and 5.x.
-  (org-re-reveal-revealjs-version "4")
+  ;; version guessing".  "6" targets reveal.js 6.x (npm `latest`); the
+  ;; jsDelivr URL above serves it.
+  (org-re-reveal-revealjs-version "6")
   :config
   ;; The export backend + dispatch-menu keys are registered from
   ;; `org-re-reveal-keys'' `:set' setter (`org-re-reveal-define-menu'),
