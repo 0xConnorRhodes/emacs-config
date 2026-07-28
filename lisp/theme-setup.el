@@ -42,20 +42,35 @@ Override is named `my-<THEME>-overrides' and must be discoverable via
 
 (defun my/load-theme-with-overrides (orig-fn theme &optional no-confirm no-enable &rest _args)
   "Advice around `load-theme' that auto-enables matching override themes.
-When the user loads THEME, any currently-enabled override themes that
-don't match THEME are disabled first; then a matching override
+When the user loads a BASE theme, every currently-enabled theme (the
+old base plus its override) is disabled first so the new theme FULLY
+replaces the old — `load-theme' only adds to `custom-enabled-themes',
+it never tears down the previously-active base, so without this the old
+base's face specs keep merging into the new one (e.g. tokyonight org
+heading colors bleeding into modus-operandi). Then a matching override
 (`my-THEME-overrides') is loaded on top synchronously.
+
+When the user loads an OVERRIDE theme (the recursive call below), only
+other override themes are torn down.
 
 The override load happens inside the base `load-theme' call — i.e. it
 re-enters this advice recursively — but `my/--override-name-for'
 returns nil for an override theme (its `my-my-FOO-overrides-overrides'
 form does not exist), so there is no infinite recursion. Errors in the
 override are caught so a broken override never breaks the base theme."
-  ;; Disable any non-matching override themes that are currently enabled.
-  (dolist (enabled custom-enabled-themes)
-    (when (and (my/--override-p enabled)
-               (not (eq enabled (my/--override-name-for theme))))
-      (disable-theme enabled)))
+  (if (my/--override-p theme)
+      ;; Loading an override theme (recursive call from the prog1 below):
+      ;; disable any OTHER override currently enabled so only one
+      ;; override stack is active at a time.
+      (dolist (enabled custom-enabled-themes)
+        (when (and (my/--override-p enabled)
+                   (not (eq enabled theme)))
+          (disable-theme enabled)))
+    ;; Loading a base theme: it must fully REPLACE the current base.
+    ;; Disable every enabled theme except the one being (re)loaded.
+    (dolist (enabled custom-enabled-themes)
+      (unless (eq enabled theme)
+        (disable-theme enabled))))
   ;; Load the requested base theme.
   (prog1 (funcall orig-fn theme no-confirm no-enable)
     ;; Load matching override on top, synchronously, so faces are correct
