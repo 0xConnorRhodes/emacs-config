@@ -76,6 +76,7 @@
 (require 'sessions-setup)
 (require 'meow-tutor-ergo)
 (require 'terminal)
+(require 'api-key)
 (require 'vplay)
 (require 'abook)
 (require 'pod)
