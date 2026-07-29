@@ -11,7 +11,7 @@
 
 ;; Which harness a fresh devsession (SPC d e) runs under.
 ;; "pi" or "agent" (Cursor CLI).
-(customize-set-variable 'me-devsession-harness "agent")
+(customize-set-variable 'me-devsession-harness "pi")
 
 ;; Harness -> default model alist.  Both adapters pass the value as
 ;; `--model'.
