@@ -341,9 +341,9 @@ Ends the current recording if one is in progress; otherwise starts one."
     '("X" . meow-find)
 
     ;; thing selection
-    '("," . meow-beginning-of-thing)
+    '("," . meow-inner-of-thing)
     '("." . meow-end-of-thing)
-    '("<" . meow-inner-of-thing)
+    '("<" . meow-beginning-of-thing)
     '(">" . meow-bounds-of-thing)
 
     ;; editing
