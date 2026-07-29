@@ -45,6 +45,17 @@
 ;; with an *indirect buffer*: a separate buffer object that shares text
 ;; with its base but has independent buffer-locals.  Edits still
 ;; propagate (it's the same text); only per-pane state diverges.
+;;
+;; `make-indirect-buffer' is called with its CLONE flag non-nil (the 3rd
+;; arg, `t').  CLONE nil resets the new buffer to `fundamental-mode' and
+;; default minor modes — which breaks font-lock: the clone loses its
+;; major mode (so org-mode, its keymap, and fontification go away) and
+;; re-enabling the major mode trips jit-lock's refusal ("Not enabling
+;; jit-lock: it does not work in indirect buffer").  CLONE non-nil copies
+;; the base's major/minor modes and buffer-locals *by value* (without
+;; re-invoking the mode functions), so the clone comes up in org-mode with
+;; font-lock already active — no jit-lock message, working highlighting.
+;; This is exactly what the built-in `clone-indirect-buffer' does.
 
 (defun me/clone-to-indirect ()
   "Replace the selected window's buffer with an indirect clone.
@@ -64,7 +75,8 @@ aren't disturbed."
                (buffer-file-name base))
       (let ((clone (make-indirect-buffer
                     base
-                    (generate-new-buffer-name (buffer-name base)))))
+                    (generate-new-buffer-name (buffer-name base))
+                    t)))
         (set-window-buffer (selected-window) clone)
         (when src-insert
           (with-current-buffer clone
