@@ -11,7 +11,7 @@
 
 ;; Which harness a fresh devsession (SPC d e) runs under.
 ;; "pi" or "agent" (Cursor CLI).
-(customize-set-variable 'me-devsession-harness "pi")
+(customize-set-variable 'me-devsession-harness "agent")
 
 ;; Harness -> default model alist.  Both adapters pass the value as
 ;; `--model'.
@@ -22,7 +22,7 @@
  'me-devsession-models
  '(("pi"    . "zai/glm-5.2")
    ; cursor-grok-4.5-medium, composer 2.5... (have to ask about this one to research later but want it nonfast)
-   ("agent" . "cursor-grok-4.5-medium")))
+   ("agent" . "composer-2.5")))
 
 ;; Whether devsessions may run Gradle / android-release on mainframe.
 ;; nil      -> land source with `devsession-land', build APKs elsewhere
