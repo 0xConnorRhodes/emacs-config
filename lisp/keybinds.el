@@ -48,9 +48,10 @@
 (defvar defining-kbd-macro)
 
 (defun me/find-note ()
-  "Pick a file in ~/notes and visit it as a buffer."
+  "Pick a file in the notes vault ($NOTES_DIR) and visit it as a buffer."
   (interactive)
-  (let ((default-directory (expand-file-name "~/notes/")))
+  (let ((default-directory (file-name-as-directory
+                            (or (getenv "NOTES_DIR") "~/n"))))
     (call-interactively #'find-file)))
 
 (defun me/half-page-up ()

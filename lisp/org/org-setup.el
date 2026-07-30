@@ -15,10 +15,17 @@
   :hook (after-init . global-auto-revert-mode))
 
 ;;; --- org-mode ------------------------------------------------------------
+;; Canonical notes vault. Single source of truth for every notes path in
+;; Emacs — overridable via $NOTES_DIR (set by home.sessionVariables on nix,
+;; by configs/zsh/zshrc on traveller). Derive all subdirs from this so a
+;; rename only touches the env var.
+(defconst me/notes-dir (expand-file-name (or (getenv "NOTES_DIR") "~/n"))
+  "Canonical notes vault directory.")
+
 (use-package org
   :ensure nil
   :custom
-  (org-directory (expand-file-name "~/notes"))
+  (org-directory me/notes-dir)
   (org-agenda-files (list org-directory))
   (org-default-notes-file (expand-file-name "inbox.org" org-directory))
   (org-startup-indented nil)
