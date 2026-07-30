@@ -109,6 +109,48 @@
   "Open each file in ARGS with `find-file'."
   (mapc #'find-file args))
 
+;;; --- TRAMP shorthands: `m:path' -> `/ssh:m:path' ------------------------
+;; Typing `/ssh:m:' at every prompt is tedious.  `my/eshell-tramp-shorthands'
+;; maps a short prefix to a full TRAMP prefix; `my/eshell-expand-tramp-arg'
+;; rewrites a leading `NAME:' on any argument.  The advice sits on
+;; `eshell-named-command' — the single dispatch point every plain command
+;; flows through — so `cd m:code', `e m:etc/foo', `ls m:code', `cp m:a b'
+;; all expand the same way, while local paths (no matching prefix) pass
+;; through untouched.  Only the argument list is rewritten, never the
+;; command name.  Kept to eshell (not a global file-name-handler) so it
+;; can't surprise find-file/dired or clash with DOS-style `c:' paths.
+(defvar my/eshell-tramp-shorthands
+  '(("m" . "/ssh:m:"))
+  "Alist of (SHORTHAND . TRAMP-PREFIX).
+A leading `SHORTHAND:' on an eshell path argument expands to TRAMP-PREFIX.")
+
+(defun my/eshell-expand-tramp-arg (arg)
+  "Expand a leading `NAME:' shorthand in ARG per `my/eshell-tramp-shorthands'.
+Return ARG unchanged when it is not a string or matches no shorthand."
+  (if (stringp arg)
+      (let ((hit (seq-find
+                  (lambda (pair)
+                    (string-prefix-p (concat (car pair) ":") arg))
+                  my/eshell-tramp-shorthands)))
+        (if hit
+            (concat (cdr hit) (substring arg (1+ (length (car hit)))))
+          arg))
+    arg))
+
+(defun my/eshell-expand-named-command-args (call-args)
+  "Filter args to `eshell-named-command': expand shorthands in the arg list.
+CALL-ARGS is (COMMAND ARGS).  Only ARGS (a list) is rewritten; COMMAND —
+the command name — is left alone."
+  (if (cdr call-args)
+      (list (car call-args)
+            (mapcar #'my/eshell-expand-tramp-arg (cadr call-args)))
+    call-args))
+
+(declare-function eshell-named-command "esh-cmd" (command &optional args))
+(with-eval-after-load 'esh-cmd
+  (advice-add 'eshell-named-command :filter-args
+              #'my/eshell-expand-named-command-args))
+
 ;;; --- zoxide: frequency-ranked directory jumping -------------------------
 ;; zoxide.el wraps the `zoxide' binary (installed via Homebrew on the
 ;; traveller — see hosts/traveller/setup.py).  Two eshell commands mirror the
