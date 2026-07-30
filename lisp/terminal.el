@@ -113,7 +113,8 @@ buffer named `*claude*<N>' (killed on exit via
   (interactive)
   (me/ghostel-local-exec "*claude*" "claude"
                           '("--dangerously-skip-permissions")
-                          "~/notes/"))
+                          (file-name-as-directory
+                           (or (getenv "NOTES_DIR") "~/n"))))
 
 (defun me/ghostel-send-escape ()
   "Send a raw ESC (0x1B) to the terminal process in this ghostel buffer.
