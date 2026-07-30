@@ -26,8 +26,19 @@
 ;; `add-to-list' on meow being loaded — the latter also makes load order
 ;; in init.el irrelevant.
 (defvar meow-mode-state-list)
+;; Defined in dired-setup.el (loaded before this file).  Forward-declare
+;; for the byte-compiler.
+(defvar me/motion-revert-alist)
+(declare-function ibuffer-update "ibuffer")
 (with-eval-after-load 'meow
-  (add-to-list 'meow-mode-state-list '(ibuffer-mode . motion)))
+  (add-to-list 'meow-mode-state-list '(ibuffer-mode . motion))
+  ;; Reclaim motion-state `g' for ibuffer's refresh command.  The global
+  ;; motion map binds `g' -> `me/motion-revert' (keybinds.el), which
+  ;; dispatches via `me/motion-revert-alist'; register ibuffer's own
+  ;; `ibuffer-update' so `g' refreshes the buffer list instead of running
+  ;; the generic `meow-cancel-selection' fallback.
+  (add-to-list 'me/motion-revert-alist
+               '(ibuffer-mode . ibuffer-update)))
 
 (provide 'ibuffer-setup)
 ;;; ibuffer-setup.el ends here
