@@ -103,10 +103,10 @@ Runs an eternal terminal connection via `et -p 00000 m`."
   (me/ghostel-local-exec "*mainframe*" "et" '("-p" "00000" "m")))
 
 (defun me/ghostel-claude-notes ()
-  "Open a fresh Ghostel buffer running Claude Code in the ~/notes vault.
+  "Open a fresh Ghostel buffer running Claude Code in the $NOTES_DIR vault.
 Runs `claude --dangerously-skip-permissions' (the same as the `cld'
 eshell alias) so it operates without per-action confirmation prompts.
-The process starts in ~/notes so Claude's working directory is the
+The process starts in $NOTES_DIR so Claude's working directory is the
 notes vault rather than the home dir.  Each call creates a brand-new
 buffer named `*claude*<N>' (killed on exit via
 `ghostel-kill-buffer-on-exit')."
@@ -211,7 +211,7 @@ Modeled on the meow--setup-eat-eshell shim in meow-shims.el."
    '("db" . me/abook)
    '("dc" . me/pod)
    '("dm" . me/ghostel-mainframe)
-   ;; SPC i m — Claude Code in a Ghostel buffer, working dir ~/notes.
+   ;; SPC i m — Claude Code in a Ghostel buffer, working dir $NOTES_DIR.
    ;; `i h' (browsel-gemini-send) is the other AI-dispatch key under this
    ;; prefix, so the LLM tools are grouped under SPC i.
    '("i m" . me/ghostel-claude-notes)))
