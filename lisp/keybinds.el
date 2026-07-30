@@ -31,6 +31,7 @@
 ;; Motion-state ijkl dispatchers (defined in dired-setup.el, loaded first).
 (declare-function me/motion-enter          "dired-setup")
 (declare-function me/motion-up             "dired-setup")
+(declare-function me/motion-revert         "dired-setup")
 (defvar meow-cheatsheet-layout)
 (defvar meow-cheatsheet-layout-qwerty)
 (defvar meow-char-thing-table)
@@ -458,7 +459,7 @@ Ends the current recording if one is in progress; otherwise starts one."
    '(";" . meow-reverse)
    '("[" . meow-beginning-of-thing)
    '("]" . meow-end-of-thing)
-   '("g" . meow-cancel-selection))
+   '("g" . me/motion-revert))
    ;; `s-k' (Cmd-k) is bound to `kill-current-buffer' by the macOS NS port
    ;; in the global map. Binding it in each meow state keymap (which lives
    ;; in `emulation-mode-map-alists', higher precedence than the global

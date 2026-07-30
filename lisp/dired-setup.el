@@ -9,6 +9,7 @@
 ;; runtime, not on `load-path' during batch compilation).
 (declare-function meow-line  "meow-command")
 (declare-function meow-left  "meow-command")
+(declare-function meow-cancel-selection "meow-command")
 (declare-function dired-find-file     "dired")
 (declare-function dired-up-directory  "dired")
 (declare-function dired-noselect      "dired")
@@ -115,6 +116,26 @@ Dispatches on `me/motion-up-alist' (derived-mode match); falls back to
   (interactive)
   (call-interactively
    (or (me/motion--lookup me/motion-up-alist) #'meow-left)))
+
+(defvar me/motion-revert-alist nil
+  "Alist mapping major-mode symbols to their motion-state `g' command.
+`g' is bound in `meow-motion-state-keymap' (keybinds.el) and dispatches
+through `me/motion-revert'; the command for the current mode (matched
+via `derived-mode-p') is called interactively.  Unregistered modes fall
+back to `meow-cancel-selection' (the previous global `g' binding).  Lets
+a motion-state mode reclaim `g' for its refresh/revert command — e.g.
+ibuffer-mode -> `ibuffer-update' — without giving up `g' globally.
+Register an entry from the mode's own setup file, like
+`me/motion-enter-alist' (see vplay.el).")
+
+(defun me/motion-revert ()
+  "Refresh/revert the current view — Meow motion-state `g'.
+Dispatches on `me/motion-revert-alist' (derived-mode match); falls back
+to `meow-cancel-selection' in unregistered motion-state modes, so the
+previous global `g' behavior is preserved outside registered modes."
+  (interactive)
+  (call-interactively
+   (or (me/motion--lookup me/motion-revert-alist) #'meow-cancel-selection)))
 
 ;;; --- return to Eshell on `q' ----------------------------------------------
 ;; When Dired is launched from an Eshell buffer (e.g. via the `d' alias ->
