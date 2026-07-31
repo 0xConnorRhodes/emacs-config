@@ -1,4 +1,4 @@
-;;; custom-options.el --- values I tweak from time to time -*- lexical-binding: t; -*-
+;;; user-options.el --- values I tweak from time to time -*- lexical-binding: t; -*-
 ;;;
 ;;; Catch-all for personal knobs I flip between sessions — harness/model
 ;;; choices for devsession dispatches, on-server build flags, etc.  These
@@ -28,23 +28,15 @@
    ("agent" . "composer-2.5")
    ("claude" . "claude-opus-4-8")))
 
+;; Max devsessions the daemon runs at once.  Client-owned: Emacs upserts
+;; this into the CouchDB `config' doc and devsessiond reads it live.  Flip
+;; on the fly with `me/devsession-set-concurrency' (SPC d l).
+(customize-set-variable 'me-devsession-max-concurrent 3)
+
 ;; Whether devsessions may run Gradle / android-release on mainframe.
 ;; nil      -> land source with `devsession-land', build APKs elsewhere
 ;; t        -> build APKs on the server
 (customize-set-variable 'me-devsession-android-builds nil)
 
-;;; --- agent-messenger -----------------------------------------------------
-
-;; Base URL of the agent-messenger service.  The public Caddy vhost works
-;; from every host (traveller / mainframe / thinkpad).  This is set here —
-;; not just as the `defcustom' default in agent-messenger.el — because a
-;; defcustom default does NOT overwrite an already-bound variable on
-;; `me/reload-config', whereas this file is re-evaluated top-to-bottom every
-;; load, so `customize-set-variable' re-applies it.  Net effect: a plain
-;; `git pull` + `me/reload-config' is enough to (re)establish the value, with
-;; no restart and no manual `setq'.
-(customize-set-variable 'me-agent-messenger-base-url
-                        "https://agents.example.com")
-
-(provide 'custom-options)
-;;; custom-options.el ends here
+(provide 'user-options)
+;;; user-options.el ends here
