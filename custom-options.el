@@ -10,19 +10,23 @@
 ;;; --- devsession ----------------------------------------------------------
 
 ;; Which harness a fresh devsession (SPC d e) runs under.
-;; "pi" or "agent" (Cursor CLI).
+;; "pi", "agent" (Cursor CLI), or "claude" (Claude Code).
 (customize-set-variable 'me-devsession-harness "pi")
 
-;; Harness -> default model alist.  Both adapters pass the value as
+;; Harness -> default model alist.  All three adapters pass the value as
 ;; `--model'.
-;;   pi    : provider/id form, e.g. "zai/glm-5.2"
-;;   agent : Cursor slug from `agent models', e.g. "cursor-grok-4.5-medium"
+;;   pi     : provider/id form, e.g. "zai/glm-5.2"
+;;   agent  : Cursor slug from `agent models', e.g. "cursor-grok-4.5-medium"
+;;   claude : Claude Code model id, e.g. "claude-opus-4-8" (Opus 4.8), or the
+;;            "opus"/"sonnet" aliases; parameterized overrides work too
+;;            (e.g. "claude-opus-4-8-thinking-high[fast=false]")
 ;; A harness with no entry here picks its own default.
 (customize-set-variable
  'me-devsession-models
  '(("pi"    . "zai/glm-5.2")
    ; cursor-grok-4.5-medium, composer 2.5... (have to ask about this one to research later but want it nonfast)
-   ("agent" . "composer-2.5")))
+   ("agent" . "composer-2.5")
+   ("claude" . "claude-opus-4-8")))
 
 ;; Whether devsessions may run Gradle / android-release on mainframe.
 ;; nil      -> land source with `devsession-land', build APKs elsewhere
