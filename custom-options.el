@@ -33,5 +33,18 @@
 ;; t        -> build APKs on the server
 (customize-set-variable 'me-devsession-android-builds nil)
 
+;;; --- agent-messenger -----------------------------------------------------
+
+;; Base URL of the agent-messenger service.  The public Caddy vhost works
+;; from every host (traveller / mainframe / thinkpad).  This is set here —
+;; not just as the `defcustom' default in agent-messenger.el — because a
+;; defcustom default does NOT overwrite an already-bound variable on
+;; `me/reload-config', whereas this file is re-evaluated top-to-bottom every
+;; load, so `customize-set-variable' re-applies it.  Net effect: a plain
+;; `git pull` + `me/reload-config' is enough to (re)establish the value, with
+;; no restart and no manual `setq'.
+(customize-set-variable 'me-agent-messenger-base-url
+                        "https://agents.example.com")
+
 (provide 'custom-options)
 ;;; custom-options.el ends here
