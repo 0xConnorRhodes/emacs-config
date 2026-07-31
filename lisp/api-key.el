@@ -4,9 +4,9 @@
 ;;; `~/.local/.secrets/api_server_key' — one file holding just the key
 ;;; (rendered by hosts/traveller/modules/local_secrets.py, mode 0600).
 ;;;
-;;; Every emacs feature that calls the api (vplay's enriched /videos listing,
-;;; org-present-cloud's /present/publish) reads it through `me/api-server-key'
-;;; instead of each keeping its own copy in a per-feature .env bundle. On hosts
+;;; Every emacs feature that calls the api (org-present-cloud's
+;;; /present/publish) reads it through `me/api-server-key' instead of each
+;;; keeping its own copy in a per-feature .env bundle. On hosts
 ;;; without the file (e.g. mainframe), it falls back to $API_SERVER_KEY, which
 ;;; home-manager exports from sops.
 
@@ -18,7 +18,7 @@
   (expand-file-name "~/.local/.secrets/api_server_key")
   "File holding the api.example.com server key (just the key, mode 0600).
 Rendered by hosts/traveller/modules/local_secrets.py.
-Used by every emacs feature that calls the api (vplay, org-present-cloud)."
+Used by every emacs feature that calls the api (org-present-cloud)."
   :type 'file
   :group 'me/api-key)
 
