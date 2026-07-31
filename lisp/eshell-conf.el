@@ -151,6 +151,71 @@ the command name — is left alone."
   (advice-add 'eshell-named-command :filter-args
               #'my/eshell-expand-named-command-args))
 
+;; The advice above expands shorthands at *run* time, on the dispatch path.
+;; TAB completion never reaches that path — eshell binds TAB to
+;; `completion-at-point', whose file-name completion (pcomplete) treats
+;; `m:etc/foo' as a local file that doesn't exist and offers nothing.  So a
+;; second, parallel mechanism is needed for *completion* time: a
+;; completion-at-point function that recognises the same `NAME:' prefix,
+;; completes the path over TRAMP, and hands candidates back in the short
+;; form so the prefix stays terse on the command line.
+;;
+;; It works by wrapping `completion-file-name-table' (which already knows how
+;; to list a remote directory via TRAMP) in a table that rewrites the buffer
+;; string's `NAME:' head to the full TRAMP prefix before completing, then
+;; maps the field boundary and any completed common-prefix back to `NAME:'.
+;; Candidate lists need no mapping: they are just the final path segment,
+;; which is identical on both sides of the rewrite.
+(defvar completion-file-name-table)
+(defun my/eshell-tramp-shorthand-table (short prefix)
+  "Return a completion table completing a `SHORT:' path via TRAMP PREFIX.
+The completed string starts with `SHORT:' (e.g. \"m:\"); internally it is
+rewritten to PREFIX (e.g. \"/ssh:m:\") and completed by
+`completion-file-name-table', with field boundaries and the completed
+common prefix mapped back to the short form."
+  (let* ((head (concat short ":"))              ; "m:"
+         (skip (length head))                   ; chars to drop before the path
+         (delta (- (length prefix) skip)))      ; buffer<->TRAMP offset shift
+    (lambda (string pred action)
+      (let ((tstring (concat prefix (substring string skip))))
+        (cond
+         ((eq action 'metadata)
+          '(metadata (category . file)))
+         ((eq (car-safe action) 'boundaries)
+          (let ((bnd (completion-boundaries
+                      tstring #'completion-file-name-table pred (cdr action))))
+            ;; START is an offset into TSTRING; shift it back into STRING.
+            (cons 'boundaries (cons (- (car bnd) delta) (cdr bnd)))))
+         ((null action)                          ; try-completion
+          (let ((res (try-completion tstring #'completion-file-name-table pred)))
+            (if (stringp res)
+                (concat head (substring res (length prefix)))
+              res)))
+         ((eq action t)                          ; all-completions
+          (all-completions tstring #'completion-file-name-table pred))
+         ((eq action 'lambda)                    ; test-completion
+          (test-completion tstring #'completion-file-name-table pred)))))))
+
+(defun my/eshell-tramp-shorthand-capf ()
+  "Complete a `NAME:path' TRAMP shorthand at point.
+Shorthands come from `my/eshell-tramp-shorthands'.  Return nil (so ordinary
+completion runs) when the argument at point has no matching prefix."
+  (let* ((end (point))
+         (beg (save-excursion (skip-chars-backward "^ \t\n") (point)))
+         (text (buffer-substring-no-properties beg end))
+         (hit (seq-find
+               (lambda (pair)
+                 (string-prefix-p (concat (car pair) ":") text))
+               my/eshell-tramp-shorthands)))
+    (when hit
+      (list beg end
+            (my/eshell-tramp-shorthand-table (car hit) (cdr hit))))))
+
+(add-hook 'eshell-mode-hook
+          (lambda ()
+            (add-hook 'completion-at-point-functions
+                      #'my/eshell-tramp-shorthand-capf nil t)))
+
 ;;; --- zoxide: frequency-ranked directory jumping -------------------------
 ;; zoxide.el wraps the `zoxide' binary (installed via Homebrew on the
 ;; traveller — see hosts/traveller/setup.py).  Two eshell commands mirror the
