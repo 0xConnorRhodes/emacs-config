@@ -422,7 +422,7 @@ Ends the current recording if one is in progress; otherwise starts one."
    '("b l" . (lambda () (interactive) (switch-to-buffer nil)))
    '("b b" . switch-to-buffer)
    '("b n" . next-buffer)
-   '("b i" . ibuffer)
+   '("b i" . me/ibuffer)
    '("b m" . bookmark-set)
    '("b P" . bookmark-save)
    '("b D" . bookmark-delete)
