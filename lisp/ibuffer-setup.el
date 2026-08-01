@@ -32,17 +32,72 @@
 (declare-function ibuffer        "ibuffer")
 (declare-function ibuffer-update "ibuffer")
 
+(defvar me/ibuffer--last-buffer nil
+  "Buffer current when `me/ibuffer-refresh-on-focus' last ran.
+Used to detect transitions *into* `ibuffer-mode' so the focus
+refresh fires once on entry, never while *Ibuffer* is already
+selected (which would fight ibuffer's own mark/delete operations
+and clobber marks mid-action).")
+
+(defun me/ibuffer-refresh-on-focus ()
+  "Refresh *Ibuffer* whenever it becomes the focused buffer.
+`me/ibuffer' only refreshes the `SPC b i' entry path.  This covers
+EVERY other way of landing in *Ibuffer* — `switch-to-buffer',
+`next-buffer'/`previous-buffer', window selection,
+`display-buffer', etc. — so the listing is current on focus no
+matter how you got there.
+
+Driven from `post-command-hook' (the same vehicle
+`ibuffer-auto-mode' rides on): after each command we compare the
+current buffer to the one seen last time and refresh exactly on
+transition INTO `ibuffer-mode'.
+
+This is deliberately NOT keyed on `buffer-list-update-hook' (nor
+on `ibuffer-auto-mode', which keys on `frame-or-buffer-changed-p'):
+`next-buffer'/`previous-buffer' land via the C primitive
+`switch-to-next-buffer', which changes the window's buffer (and
+`current-buffer') WITHOUT reordering the global buffer list, so
+neither of those signals fires.  Comparing `current-buffer' across
+`post-command-hook' catches every path, because every focus change
+ends some command that leaves the focused buffer current.
+`ibuffer-update' is wrapped in `ignore-errors' (matching
+`ibuffer-auto-update-changed') so a transient update error can't
+poison the command loop."
+  (let ((buf (current-buffer)))
+    (unless (eq buf me/ibuffer--last-buffer)
+      (when (eq major-mode 'ibuffer-mode)
+        (ignore-errors (ibuffer-update nil))))
+    (setq me/ibuffer--last-buffer buf)))
+
+(add-hook 'post-command-hook #'me/ibuffer-refresh-on-focus)
+
 (defun me/ibuffer ()
-  "Open or switch to *Ibuffer*, then refresh its listing.
+  "Open or switch to *Ibuffer*, ensuring a current listing.
 `ibuffer' reuses an already-open *Ibuffer* buffer without
-re-pulling the buffer list, so re-entering it via `SPC b i' shows
-stale data.  This always calls `ibuffer-update' after switching
-so the listing is current on every visit."
+re-pulling the buffer list, so the listing can go stale.
+
+This command is the `SPC b i' entry path.  `(ibuffer)' itself
+populates the listing when it first switches in, and when
+*Ibuffer* is already current there is no switch for that, so we
+call `ibuffer-update' explicitly in that case.  Either way a fresh
+listing is produced here directly (NOT via
+`me/ibuffer-refresh-on-focus', which is why we arm
+`me/ibuffer--last-buffer' at the end — the upcoming
+`post-command-hook' refresh would otherwise fire a redundant
+second update)."
   (interactive)
-  (ibuffer)
-  (when (get-buffer "*Ibuffer*")
-    (with-current-buffer "*Ibuffer*"
-      (ibuffer-update nil))))
+  (if (eq major-mode 'ibuffer-mode)
+      ;; Already here: no switch ⇒ `(ibuffer)' wouldn't repopulate,
+      ;; and the focus hook won't fire (no transition).  Refresh
+      ;; explicitly so `SPC b i' always yields a current listing.
+      (ibuffer-update nil)
+    ;; Switching in: `(ibuffer)' itself populates the listing, so the
+    ;; `post-command-hook' refresh that follows would be redundant.
+    (ibuffer))
+  ;; `me/ibuffer' has already produced a fresh listing (see above).
+  ;; Arm the focus tracker so the `post-command-hook' refresh sees no
+  ;; transition into ibuffer and skips its own update.
+  (setq me/ibuffer--last-buffer (current-buffer)))
 
 (with-eval-after-load 'meow
   (add-to-list 'meow-mode-state-list '(ibuffer-mode . motion))
