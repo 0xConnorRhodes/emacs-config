@@ -29,7 +29,21 @@
 ;; Defined in dired-setup.el (loaded before this file).  Forward-declare
 ;; for the byte-compiler.
 (defvar me/motion-revert-alist)
+(declare-function ibuffer        "ibuffer")
 (declare-function ibuffer-update "ibuffer")
+
+(defun me/ibuffer ()
+  "Open or switch to *Ibuffer*, then refresh its listing.
+`ibuffer' reuses an already-open *Ibuffer* buffer without
+re-pulling the buffer list, so re-entering it via `SPC b i' shows
+stale data.  This always calls `ibuffer-update' after switching
+so the listing is current on every visit."
+  (interactive)
+  (ibuffer)
+  (when (get-buffer "*Ibuffer*")
+    (with-current-buffer "*Ibuffer*"
+      (ibuffer-update nil))))
+
 (with-eval-after-load 'meow
   (add-to-list 'meow-mode-state-list '(ibuffer-mode . motion))
   ;; Reclaim motion-state `g' for ibuffer's refresh command.  The global
