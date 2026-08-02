@@ -186,10 +186,10 @@ to the whole symbol.  Replaces having separate `meow-mark-word' and
       (meow-mark-word 1))))
 
 (defun meow-next-word-expand (n)
-  "Activate an expandable word selection, then select to end of Nth next word.
-The word analogue of `meow-next-expand': each repeat extends the
-selection by another word, mirroring how `K' extends `k'.  Relies on
-`meow-next-word' growing an existing `(expand . word)' selection."
+  "Select forward to the end of the next word, extending on repeat.
+The word analogue of `meow-next-expand': each press adds another word,
+mirroring how `K' extends `k'.  Relies on `meow-next-word' growing an
+existing `(expand . word)' selection."
   (interactive "p")
   (if (region-active-p)
       (thread-first
@@ -201,7 +201,7 @@ selection by another word, mirroring how `K' extends `k'.  Relies on
   (meow-next-word n))
 
 (defun meow-back-word-expand (n)
-  "Activate an expandable word selection, then select to start of Nth prev word.
+  "Select back to the start of the previous word, extending on repeat.
 Backward analogue of `meow-next-word-expand'."
   (interactive "p")
   (if (region-active-p)
@@ -212,6 +212,33 @@ Backward analogue of `meow-next-word-expand'."
       (meow--make-selection '(expand . word) (point) (point))
       (meow--select t)))
   (meow-back-word n))
+
+(defun meow-next-symbol-expand (n)
+  "Select forward to the end of the next symbol, extending on repeat.
+The symbol analogue of `meow-next-word-expand'; bound on `M-O' as the
+shift-extend partner to `M-o' (`meow-next-symbol')."
+  (interactive "p")
+  (if (region-active-p)
+      (thread-first
+        (meow--make-selection '(expand . symbol) (mark) (point))
+        (meow--select t))
+    (thread-first
+      (meow--make-selection '(expand . symbol) (point) (point))
+      (meow--select t)))
+  (meow-next-symbol n))
+
+(defun meow-back-symbol-expand (n)
+  "Select back to the start of the previous symbol, extending on repeat.
+Backward analogue of `meow-next-symbol-expand'."
+  (interactive "p")
+  (if (region-active-p)
+      (thread-first
+        (meow--make-selection '(expand . symbol) (mark) (point))
+        (meow--select t))
+    (thread-first
+      (meow--make-selection '(expand . symbol) (point) (point))
+      (meow--select t)))
+  (meow-back-symbol n))
 
 (defun meow-kill-line ()
   "Kill till the end of line, respecting `meow-use-clipboard'."
@@ -361,12 +388,15 @@ Ends the current recording if one is in progress; otherwise starts one."
    '("U" . meow-back-word-expand)
    '("o" . meow-next-word)
    '("O" . meow-next-word-expand)
-   ;; symbol motion, relocated from U/O.  Normal state only: the meow
-   ;; keypad meta-prefix resolves `SPC k u/o' through the GLOBAL M-u/M-o
-   ;; binding (still upcase-word / facemenu-key), so these gain no keypad
-   ;; alias -- reach them via Option-u / Option-o.
+   ;; symbol motion, relocated from U/O.  Lower = jump-and-select, upper
+   ;; = extend on repeat (mirrors u/U, o/O above).  Normal state only:
+   ;; the meow keypad meta-prefix resolves `SPC k u/U/o/O' through the
+   ;; GLOBAL M-<key> binding, so these gain no keypad alias -- reach them
+   ;; via Option-u / Option-U / Option-o / Option-O.
    '("M-u" . meow-back-symbol)
    '("M-o" . meow-next-symbol)
+   '("M-U" . meow-back-symbol-expand)
+   '("M-O" . meow-next-symbol-expand)
 
     ;; selection / grab
     '("a" . meow-word)
