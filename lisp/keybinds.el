@@ -16,6 +16,12 @@
 (declare-function meow-mark-symbol        "meow-command")
 (declare-function meow-pop-selection      "meow-command")
 (declare-function meow--cancel-selection  "meow-command")
+(declare-function meow-next-word          "meow-command")
+(declare-function meow-back-word          "meow-command")
+(declare-function meow-next-symbol        "meow-command")
+(declare-function meow-back-symbol        "meow-command")
+(declare-function meow--make-selection    "meow-command")
+(declare-function meow--select            "meow-command")
 (declare-function meow-end-of-thing       "meow-command")
 (declare-function meow-change             "meow-command")
 (declare-function meow-save               "meow-command")
@@ -179,6 +185,34 @@ to the whole symbol.  Replaces having separate `meow-mark-word' and
         (meow-pop-selection))
       (meow-mark-word 1))))
 
+(defun meow-next-word-expand (n)
+  "Activate an expandable word selection, then select to end of Nth next word.
+The word analogue of `meow-next-expand': each repeat extends the
+selection by another word, mirroring how `K' extends `k'.  Relies on
+`meow-next-word' growing an existing `(expand . word)' selection."
+  (interactive "p")
+  (if (region-active-p)
+      (thread-first
+        (meow--make-selection '(expand . word) (mark) (point))
+        (meow--select t))
+    (thread-first
+      (meow--make-selection '(expand . word) (point) (point))
+      (meow--select t)))
+  (meow-next-word n))
+
+(defun meow-back-word-expand (n)
+  "Activate an expandable word selection, then select to start of Nth prev word.
+Backward analogue of `meow-next-word-expand'."
+  (interactive "p")
+  (if (region-active-p)
+      (thread-first
+        (meow--make-selection '(expand . word) (mark) (point))
+        (meow--select t))
+    (thread-first
+      (meow--make-selection '(expand . word) (point) (point))
+      (meow--select t)))
+  (meow-back-word n))
+
 (defun meow-kill-line ()
   "Kill till the end of line, respecting `meow-use-clipboard'."
   (interactive)
@@ -321,11 +355,18 @@ Ends the current recording if one is in progress; otherwise starts one."
    '("J" . meow-left-expand)
    '("L" . meow-right-expand)
 
-   ;; word/symbol motion
+   ;; word/symbol motion (lower = jump-and-select, upper = extend on
+   ;; repeat; mirrors i/I, k/K, j/J, l/L)
    '("u" . meow-back-word)
-   '("U" . meow-back-symbol)
+   '("U" . meow-back-word-expand)
    '("o" . meow-next-word)
-   '("O" . meow-next-symbol)
+   '("O" . meow-next-word-expand)
+   ;; symbol motion, relocated from U/O.  Normal state only: the meow
+   ;; keypad meta-prefix resolves `SPC k u/o' through the GLOBAL M-u/M-o
+   ;; binding (still upcase-word / facemenu-key), so these gain no keypad
+   ;; alias -- reach them via Option-u / Option-o.
+   '("M-u" . meow-back-symbol)
+   '("M-o" . meow-next-symbol)
 
     ;; selection / grab
     '("a" . meow-word)
