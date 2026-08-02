@@ -405,5 +405,41 @@ Flags complete from `rsync --help'."
           (pcomplete-here (pcomplete-from-help "rsync --help"))
         (pcomplete-here (my/pcomplete-rsync-arg)))))
 
+;;; --- rsync: run with `host:path' (undo the TRAMP shorthand) -------------
+;; Eshell resolves `eshell/<cmd>' before the external binary, so this
+;; intercepts `rsync'.  It runs *after* the shorthand advice on
+;; `eshell-named-command' (`m:' -> `/ssh:m:'), so by the time the builtin
+;; receives its arguments every remote source/dest has already become a
+;; full TRAMP string (`/ssh:m:/path/to/media/x.mp4') — exactly the form rsync
+;; cannot read (its original "No such file or directory" error).  Stripping
+;; the leading `/method:host:' back to `host:' hands rsync its own
+;; ssh-host-alias syntax, while local paths and flags pass through
+;; unchanged.  `eshell-external-command' runs the real binary through
+;; eshell's normal process machinery, so the live `--progress' bar and
+;; `--partial' resume behave just as in a plain shell.
+;;
+;; This closes the loop the pcomplete section above opened: completion
+;; (`pcomplete/rsync') emits `host:' notation, the shorthand expands it to
+;; `/ssh:host:' on the run path, and this reverses it again so rsync sees
+;; `host:' end-to-end.  See
+;; learnings/eshell-pcomplete-remote-rsync-via-tramp.md for the
+;; completion side.
+(declare-function eshell-external-command "esh-ext" (command args))
+
+(defun eshell/rsync (&rest args)
+  "Run the real rsync, undoing the TRAMP shorthand on remote args.
+Strip a leading `/METHOD:HOST:' to `HOST:' so rsync gets `host:path'
+(its ssh-host-alias syntax) instead of the `/ssh:host:path' form the
+shorthand advice produced.  Local paths and flags are left alone.
+Multi-hop `/ssh:host|user:' paths are left untouched (rsync can't
+multi-hop anyway)."
+  (require 'esh-ext)
+  (let ((clean
+         (mapcar (lambda (a)
+                   (replace-regexp-in-string
+                    "\\`/\\([a-zA-Z0-9]+\\):\\([^:/|]+\\):" "\\2:" a))
+                 args)))
+    (eshell-external-command "rsync" clean)))
+
 (provide 'eshell-conf)
 ;;; eshell-conf.el ends here
