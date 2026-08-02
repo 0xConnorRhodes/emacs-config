@@ -27,7 +27,7 @@
 ;;; --- agenda file discovery (recursive) ----------------------------------
 ;; `org-agenda-files' expands a directory element NON-recursively -- only
 ;; the vault's direct children are scanned -- so TODOs in mt/, dn/, q/,
-;; work/, tasks/, zk/, saves/, s/, t/ never reach the agenda.  Build a flat
+;; work/, tasks/, zk/, saves/, t/ never reach the agenda.  Build a flat
 ;; recursive file list instead so every .org under the vault is tracked.
 ;;
 ;; The vault is small (~184 .org, <1 MB) and `directory-files-recursively'
@@ -41,11 +41,15 @@
 
 (defun me/collect-org-agenda-files ()
   "Return every .org file under `me/notes-dir', recursively.
-The vault's .git directory is skipped."
-  (directory-files-recursively
-   me/notes-dir "\\.org\\'"
-   nil
-   (lambda (dir) (not (string-suffix-p "/.git" dir)))))
+The vault's top-level `s/' and `.git/' directories are skipped.
+`s/' holds saved-article dumps with no actionable TODOs; skipping it
+avoids ~0.5 s of cold org-element parsing on each agenda build."
+  (let ((skip (list (expand-file-name "s" me/notes-dir)
+                    (expand-file-name ".git" me/notes-dir))))
+    (directory-files-recursively
+     me/notes-dir "\\.org\\'"
+     nil
+     (lambda (dir) (not (member dir skip))))))
 
 (defun me/refresh-org-agenda-files ()
   "Point `org-agenda-files' at every recursive .org under the notes vault.
