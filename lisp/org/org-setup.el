@@ -22,11 +22,45 @@
 (defconst me/notes-dir (expand-file-name (or (getenv "NOTES_DIR") "~/n"))
   "Canonical notes vault directory.")
 
+(defvar org-agenda-files)                  ; free-var silence for byte-compile
+
+;;; --- agenda file discovery (recursive) ----------------------------------
+;; `org-agenda-files' expands a directory element NON-recursively -- only
+;; the vault's direct children are scanned -- so TODOs in mt/, dn/, q/,
+;; work/, tasks/, zk/, saves/, s/, t/ never reach the agenda.  Build a flat
+;; recursive file list instead so every .org under the vault is tracked.
+;;
+;; The vault is small (~184 .org, <1 MB) and `directory-files-recursively'
+;; walks it in ~1-2 ms, so the list is refreshed on every agenda command
+;; rather than cached: capture, the daily-note timer, and the meeting/quick
+;; note commands keep adding files, and a fresh walk picks them up with no
+;; background timer and no restart.  Measured wall-clock cost of the wider
+;; set is ~0.8 s of extra cold org-element parsing across all files (vs the
+;; old 50-file top-level set) on the first agenda build after launch; the
+;; warm element cache makes later builds far cheaper.
+
+(defun me/collect-org-agenda-files ()
+  "Return every .org file under `me/notes-dir', recursively.
+The vault's .git directory is skipped."
+  (directory-files-recursively
+   me/notes-dir "\\.org\\'"
+   nil
+   (lambda (dir) (not (string-suffix-p "/.git" dir)))))
+
+(defun me/refresh-org-agenda-files ()
+  "Point `org-agenda-files' at every recursive .org under the notes vault.
+Idempotent and cheap (~1-2 ms); called before each agenda command."
+  (setq org-agenda-files (me/collect-org-agenda-files)))
+
+(defun me/org-agenda-refresh (&rest _)
+  "Refresh `org-agenda-files' before an agenda command builds its list.
+Pass-through `:before' advice; ignores its arguments."
+  (me/refresh-org-agenda-files))
+
 (use-package org
   :ensure nil
   :custom
   (org-directory me/notes-dir)
-  (org-agenda-files (list org-directory))
   (org-default-notes-file (expand-file-name "inbox.org" org-directory))
   (org-startup-indented nil)
   (org-startup-folded 'showeverything)
@@ -35,6 +69,13 @@
   (org-adapt-indentation nil)
   (org-blank-before-new-entry '((heading . nil) (plain-list-item . nil)))
   (org-catch-invisible-edits 'show-and-error)
+  :config
+  ;; Track TODOs in every .org under the vault (recursive) and keep the set
+  ;; fresh as notes are added -- no restart, no background timer.
+  (me/refresh-org-agenda-files)
+  (dolist (cmd '(org-agenda org-agenda-list org-todo-list
+                            org-tags-view org-search-view))
+    (advice-add cmd :before #'me/org-agenda-refresh))
   :hook
   ;; `electric-indent-local-mode' is disabled per-buffer (in the lambda
   ;; below) so plain RET inserts a clean newline.  With it on (the global
