@@ -1,7 +1,11 @@
 ;;; ibuffer-setup.el --- IBuffer configuration -*- lexical-binding: t; -*-
 ;;;
-;;; Pins `ibuffer-mode' to Meow MOTION state so the ijkl movement keys
-;;; work while every other key falls through to `ibuffer-mode-map'.
+;;; Ibuffer navigated dired-style: pinned to Meow MOTION state so ijkl
+;;; are the navigation cluster (i/k = up/down the buffer list, l = open
+;;; the buffer under point via `me/motion-enter-alist') while every
+;;; marking/deletion key (m, d, x, u, ...) falls through to
+;;; `ibuffer-mode-map' unchanged.  Mirrors how `dired-setup' / `vplay'
+;;; layer ijkl navigation over a motion-state buffer.
 ;;;
 ;;; `ibuffer-mode' derives from `special-mode', so Meow's fallback
 ;;; `meow--mode-guess-state' *should* pick motion (no a-z key in
@@ -28,9 +32,11 @@
 (defvar meow-mode-state-list)
 ;; Defined in dired-setup.el (loaded before this file).  Forward-declare
 ;; for the byte-compiler.
+(defvar me/motion-enter-alist)
 (defvar me/motion-revert-alist)
-(declare-function ibuffer        "ibuffer")
-(declare-function ibuffer-update "ibuffer")
+(declare-function ibuffer             "ibuffer")
+(declare-function ibuffer-update      "ibuffer")
+(declare-function ibuffer-visit-buffer "ibuffer")
 
 (defvar me/ibuffer--last-buffer nil
   "Buffer current when `me/ibuffer-refresh-on-focus' last ran.
@@ -101,6 +107,17 @@ second update)."
 
 (with-eval-after-load 'meow
   (add-to-list 'meow-mode-state-list '(ibuffer-mode . motion))
+  ;; Wire motion-state `l' to ibuffer's visit command — the same dired /
+  ;; vplay pattern (`l' = open the entry under point, like dired's `l' ->
+  ;; `dired-find-file' and vplay's `l' -> `me/vplay-open').  The global
+  ;; motion map binds `l' -> `me/motion-enter' (keybinds.el), which
+  ;; dispatches via `me/motion-enter-alist'; without this entry `l' falls
+  ;; through to the `meow-line' fallback, which does nothing useful in a
+  ;; buffer list.  `j' is left on its `meow-left' fallback: ibuffer has no
+  ;; "parent directory" concept, so there is no analogue to dired's /
+  ;; vplay's `j' = up.
+  (add-to-list 'me/motion-enter-alist
+               '(ibuffer-mode . ibuffer-visit-buffer))
   ;; Reclaim motion-state `g' for ibuffer's refresh command.  The global
   ;; motion map binds `g' -> `me/motion-revert' (keybinds.el), which
   ;; dispatches via `me/motion-revert-alist'; register ibuffer's own
