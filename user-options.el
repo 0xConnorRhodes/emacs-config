@@ -31,7 +31,7 @@
 ;; Max devsessions the daemon runs at once.  Client-owned: Emacs upserts
 ;; this into the CouchDB `config' doc and devsessiond reads it live.  Flip
 ;; on the fly with `me/devsession-set-concurrency' (SPC d l).
-(customize-set-variable 'me-devsession-max-concurrent 3)
+(customize-set-variable 'me-devsession-max-concurrent 5)
 
 ;; Whether devsessions may run Gradle / android-release on mainframe.
 ;; nil      -> land source with `devsession-land', build APKs elsewhere
