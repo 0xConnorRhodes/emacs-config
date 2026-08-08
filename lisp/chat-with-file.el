@@ -252,9 +252,10 @@ Idempotent: once started for this process, just calls THEN."
            (message "chat-with-file: unparseable stdout: %S" err)))))))
 
 (defun me/cwf--dispatch (msg)
-  "Route one decoded pi message: response -> its awaiter; else -> event handler."
+  "Route one decoded pi message: response -> its awaiter; else -> event handler.
+pi's JSONL values are strings, so compare with `equal' (NOT `eq' on symbols)."
   (let ((type (alist-get 'type msg)))
-    (if (eq type 'response)
+    (if (equal type "response")
         (let* ((id (alist-get 'id msg))
                (cb (alist-get id me/cwf--pending)))
           (setq me/cwf--pending (assq-delete-all id me/cwf--pending))
@@ -264,21 +265,20 @@ Idempotent: once started for this process, just calls THEN."
 (defun me/cwf--on-event (msg type)
   "Handle one streamed pi agent event."
   (pcase type
-    ('message_update
+    ("message_update"
      (let* ((ev (alist-get 'assistantMessageEvent msg))
             (dt (alist-get 'type ev)))
        (cond
-        ((eq dt 'text_delta)
+        ((equal dt "text_delta")
          (let ((d (alist-get 'delta ev))) (when d (me/cwf--stream-text d))))
-        ((eq dt 'thinking_delta)
+        ((equal dt "thinking_delta")
          (let ((d (alist-get 'delta ev))) (when d (me/cwf--stream-thinking d)))))))
-    ('tool_execution_start
+    ("tool_execution_start"
      (let ((name (alist-get 'toolName msg)))
        (when (and name (not (string-empty-p name)))
-         (me/cwf--stream-tool name)
-         (push (list (cons 'name name)) me/cwf--acc-tools))))
-    ('agent_settled (me/cwf--settle))
-    ('extension_error
+         (me/cwf--stream-tool name))))
+    ("agent_settled" (me/cwf--settle))
+    ("extension_error"
      (me/cwf--stream-error (or (alist-get 'error msg) "extension error")))
     (_ nil)))
 
@@ -297,45 +297,56 @@ Idempotent: once started for this process, just calls THEN."
           (message "chat-with-file: pi %s" (string-trim event)))))))
 
 ;;; --- streaming render ----------------------------------------------------
-
-(defun me/cwf--insert-stream (s)
-  "Insert S into the live assistant region (just above the prompt marker)."
-  (save-excursion
-    (goto-char me/cwf--prompt-marker)
-    (let ((inhibit-read-only t)) (insert s)))
-  (me/cwf--poke-windows))
+;;
+;; We do NOT splice streamed deltas into a live region. Each event just
+;; mutates `me/cwf--acc-text'/`--acc-tools' and calls `me/cwf--render', which
+;; redraws the whole buffer from `me/cwf--messages' PLUS the in-flight turn
+;; (rendered as a normal assistant message: text, then tool badges). This is
+;; exactly how `me/agent-messenger--render' works — transcript = pure function
+;; of state — so the local buffer ends up byte-identical to the remote
+;; agent-messenger thread: same user/agent colors, same "  🔧 tool" badges, no
+;; inline reasoning (the header's "generating…" is the indicator), and none of
+;; the marker-insertion-order pitfalls that streaming into a fixed marker
+;; caused (see learnings/marker-insertion-type-reverses-streamed-text.md).
 
 (defun me/cwf--stream-text (delta)
+  "Accumulate a text DELTA for the in-flight turn and re-render."
   (setq me/cwf--acc-text (concat me/cwf--acc-text delta))
-  (me/cwf--insert-stream delta))
+  (me/cwf--render))
 
-(defun me/cwf--stream-thinking (delta)
-  (me/cwf--insert-stream (propertize delta 'face 'shadow)))
+(defun me/cwf--stream-thinking (_delta)
+  "Drop thinking/reasoning deltas.
+agent-messenger shows only the final assistant text + tool badges; its
+header-line generating marker is the reasoning indicator. Match that and
+keep reasoning out of the body."
+  nil)
 
 (defun me/cwf--stream-tool (name)
-  (me/cwf--insert-stream
-   (propertize (concat "\n  \360\237\224\247 " name "\n") 'face 'shadow)))
+  "Record a tool call NAME for the in-flight turn and re-render."
+  (push (list (cons 'name name)) me/cwf--acc-tools)
+  (me/cwf--render))
 
 (defun me/cwf--stream-error (msg)
-  (me/cwf--insert-stream
-   (propertize (format "\n[error: %s]\n" msg) 'face 'error)))
+  "Surface MSG as part of the in-flight assistant text and re-render."
+  (setq me/cwf--acc-text
+        (concat (or me/cwf--acc-text "")
+                (propertize (format "\n[error: %s]\n" msg) 'face 'error)))
+  (me/cwf--render))
 
 (defun me/cwf--settle ()
-  "Finalize the in-flight turn: record the assistant message, lock, revert file."
+  "Finalize the in-flight turn into `me/cwf--messages', then re-render + revert."
+  ;; `nreverse' is safe here: acc-tools is discarded (reset to nil below).
   (let ((text (string-trim (or me/cwf--acc-text "")))
         (tools (nreverse me/cwf--acc-tools)))
     (when (or (not (string-empty-p text)) tools)
       (let ((msg (list (cons 'role "assistant") (cons 'text text))))
         (when tools (nconc msg (list (cons 'tools tools))))
-        (setq me/cwf--messages (append me/cwf--messages (list msg)))))
-    (me/cwf--insert-stream "\n")
-    (setq me/cwf--acc-text nil
-          me/cwf--acc-tools nil
-          me/cwf--generating nil)
-    (me/cwf--protect-transcript)
-    (me/cwf--update-header)
-    (me/cwf--poke-windows)
-    (me/cwf--revert-file)))
+        (setq me/cwf--messages (append me/cwf--messages (list msg))))))
+  (setq me/cwf--acc-text nil
+        me/cwf--acc-tools nil
+        me/cwf--generating nil)
+  (me/cwf--render)
+  (me/cwf--revert-file))
 
 (defun me/cwf--poke-windows ()
   "Scroll every window showing this buffer to the bottom (follow live output)."
@@ -382,15 +393,12 @@ boundary char), so without it this very function would signal
   (setq me/cwf--generating t
         me/cwf--acc-text nil
         me/cwf--acc-tools nil)
+  ;; The prompt text was consumed into `me/cwf--messages'; clear the editable
+  ;; region before render so render does not restore it as the next prompt.
   (let ((inhibit-read-only t))
-    (goto-char me/cwf--prompt-marker)
-    (insert "you: " user-text "\n")
-    (delete-region me/cwf--prompt-marker (point-max)) ; clear old prompt text
-    (goto-char me/cwf--prompt-marker)
-    (insert "agent: "))
-  (me/cwf--protect-transcript)
-  (me/cwf--update-header)
-  (me/cwf--poke-windows))
+    (delete-region me/cwf--prompt-marker (point-max)))
+  ;; Full re-render draws the user message + opens the live assistant turn.
+  (me/cwf--render))
 
 (defun me/cwf-send ()
   "Send the prompt to the local agent about the target file.
@@ -481,7 +489,10 @@ content. The file path is injected into the first message of each conversation."
 ;;; --- transcript render ---------------------------------------------------
 
 (defun me/cwf--render ()
-  "Rebuild the transcript from `me/cwf--messages', preserving the prompt."
+  "Rebuild the buffer from `me/cwf--messages' + the in-flight turn.
+Mirrors `me/agent-messenger--render' (transcript is a pure function of
+state); the in-flight assistant turn is rendered as a normal assistant
+message so the live buffer always looks exactly like a settled one."
   (let ((saved (if (marker-position me/cwf--prompt-marker)
                    (buffer-substring-no-properties
                     me/cwf--prompt-marker (point-max))
@@ -494,6 +505,19 @@ content. The file path is injected into the first message of each conversation."
                        (if me/cwf--generating "  (generating…)" ""))
                'face 'shadow))
       (dolist (m me/cwf--messages) (me/cwf--render-message m))
+      ;; Live in-flight assistant turn (text so far, then tool badges),
+      ;; rendered exactly like a settled assistant message. `reverse' (not
+      ;; `nreverse') so we don't corrupt acc-tools for later pushes.
+      (when (and me/cwf--generating
+                 (or (and me/cwf--acc-text
+                          (not (string-empty-p
+                                (string-trim me/cwf--acc-text))))
+                     me/cwf--acc-tools))
+        (let ((msg (list (cons 'role "assistant")
+                         (cons 'text (or me/cwf--acc-text "")))))
+          (when me/cwf--acc-tools
+            (nconc msg (list (cons 'tools (reverse me/cwf--acc-tools)))))
+          (me/cwf--render-message msg)))
       (insert (propertize "\n" 'face 'shadow))
       (set-marker me/cwf--prompt-marker (point))
       (insert saved))
@@ -503,10 +527,13 @@ content. The file path is injected into the first message of each conversation."
     (me/cwf--poke-windows)))
 
 (defun me/cwf--render-message (m)
-  "Insert one message alist M into the transcript."
+  "Insert one message alist M into the transcript — the reply text only.
+Tool calls and reasoning are intentionally NOT shown (the chat buffer should
+contain just the agent's replies); the header-line generating marker is the
+only activity indicator. Tool data is still accumulated in `me/cwf--messages'
+for any future use."
   (let* ((role (alist-get 'role m))
          (text (or (alist-get 'text m) ""))
-         (tools (alist-get 'tools m))
          (beg (point))
          (label (pcase role ("user" "you") ("assistant" "agent") (_ "·")))
          (face (pcase role
@@ -515,12 +542,6 @@ content. The file path is injected into the first message of each conversation."
                  (_ 'shadow))))
     (insert (propertize (concat label ": ") 'face face))
     (insert text "\n")
-    (when (and tools (listp tools))
-      (dolist (tmsg tools)
-        (let ((name (alist-get 'name tmsg)))
-          (when (and name (not (string-empty-p name)))
-            (insert (propertize (concat "  \360\237\224\247 " name "\n")
-                                'face 'shadow))))))
     (me/cwf--buttonize-paths beg (point))))
 
 (defun me/cwf--update-header ()
@@ -621,6 +642,11 @@ content. The file path is injected into the first message of each conversation."
   (setq me/cwf--next-id 1)
   (setq me/cwf--pending nil)
   (setq me/cwf--inbuf "")
+  ;; nil insertion-type is required so typing in the prompt never relocates
+  ;; the marker (`me/cwf-send' reads `[marker,point-max)'). Streaming no longer
+  ;; inserts at the marker at all — every event calls `me/cwf--render', which
+  ;; redraws from state and re-anchors the marker (see
+  ;; learnings/marker-insertion-type-reverses-streamed-text.md).
   (setq me/cwf--prompt-marker (set-marker (make-marker) (point-min)))
   (setq me/cwf--generating nil)
   (setq me/cwf--messages nil)
