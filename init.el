@@ -75,6 +75,7 @@
 (require 'magit-setup)
 (require 'markdown-setup)
 (require 'nix-setup)
+(require 'yaml-setup)
 (require 'keybinds)
 (require 'sessions-setup)
 (require 'meow-tutor-ergo)
