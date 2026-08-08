@@ -343,8 +343,13 @@ Idempotent: once started for this process, just calls THEN."
     (set-window-point w (point-max))))
 
 (defun me/cwf--protect-transcript ()
-  "Mark `[point-min,prompt-marker)' read-only; keep the prompt editable."
-  (let ((pm (marker-position me/cwf--prompt-marker)))
+  "Mark `[point-min,prompt-marker)' read-only; keep the prompt editable.
+Must run under `inhibit-read-only': the second `put-text-property' touches
+the text the first one just made read-only (setting rear-nonsticky on the
+boundary char), so without it this very function would signal
+\='Text is read-only\='."
+  (let ((inhibit-read-only t)
+        (pm (marker-position me/cwf--prompt-marker)))
     (when (> pm (point-min))
       (put-text-property (point-min) pm 'read-only t)
       ;; Rear-nonsticky on the boundary char so prompt text inserted right
