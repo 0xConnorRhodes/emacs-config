@@ -27,6 +27,8 @@ recentf
 frame-state
 tramp
 projects
+# EMMS leftover cache dir (player removed; ignore if it reappears)
+/emms/
 # eshell runtime state (history, lastdir, ...) is transient; the alias
 # file is config, so track only that.
 eshell/*
