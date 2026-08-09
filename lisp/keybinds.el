@@ -508,7 +508,7 @@ Ends the current recording if one is in progress; otherwise starts one."
         '("C" . org-capture)
        '("m t" . me/new-meeting-note)
        '("m m" . me/new-quick-note)
-       '("m a" . me/new-task)
+       '("m e" . me/new-task)
        '("m d" . me/daily-note)
       '("e w" . eww))
 
