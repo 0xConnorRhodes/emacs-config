@@ -1,7 +1,16 @@
 ;;; org-bullet-test.el --- regression harness for org bullet continuation -*- lexical-binding: t; -*-
 ;;;
-;;; Exercises the REAL functions in org-setup.el (s-RET / s-S-RET / plain RET
-;;; list-continuation) against a table of buffer scenarios.  Run:
+;;; Exercises the REAL functions in org-setup.el against a table of buffer
+;;; scenarios.  The bullet model is now split by key chord:
+;;;
+;;;   s-RET   / s-S-RET   (Cmd-Enter / Cmd-Shift-Enter)  -> ALWAYS a `*'
+;;;                                                         headline (below/above)
+;;;   M-RET   / M-S-RET   (Opt-Return / Opt-Shift-Return) -> ALWAYS a `- '
+;;;                                                          dash item (below/above)
+;;;   plain RET                                     -> continue the current list
+;;;   meow `D' (open-below)                         -> continue the current list
+;;;
+;;; Run:
 ;;;
 ;;;   emacs --batch -L lisp -L lisp/org -l lisp/org/org-bullet-test.el
 ;;;
@@ -67,70 +76,81 @@ point (e.g. ?\\s for `right after the bullet prefix')."
         (princ (format "FAIL  %s (point): char-before=%S, want %S\n"
                        label before expected-point-after))))))
 
-(defmacro me/bullet--below () '#'me/org-insert-bullet-below)
-(defmacro me/bullet--above () '#'me/org-insert-bullet-above)
-(defmacro me/bullet--ret   () '#'org-return)
+(defmacro me/bullet--h-below () '#'me/org-insert-headline-below)
+(defmacro me/bullet--h-above () '#'me/org-insert-headline-above)
+(defmacro me/bullet--d-below () '#'me/org-insert-dash-below)
+(defmacro me/bullet--d-above () '#'me/org-insert-dash-above)
+(defmacro me/bullet--ret    () '#'org-return)
 
 (defun me/bullet--test-all ()
   "Run every bullet-continuation case and report."
   (setq me/bullet--failures 0)
   (let ((run (symbol-function #'me/bullet--run)))
-    ;; ===================== s-RET (below) ============================
-    ;; plain-list items
-    (funcall run "below: dash item EOL"        (me/bullet--below) "- foo|"            "- foo\n- ")
-    (funcall run "below: dash item midline"    (me/bullet--below) "- fo|o"            "- foo\n- ")
-    (funcall run "below: plus item EOL"        (me/bullet--below) "+ foo|"            "+ foo\n+ ")
-    (funcall run "below: indented star EOL"    (me/bullet--below) "  * foo|"          "  * foo\n  * ")
-    (funcall run "below: numbered EOL"         (me/bullet--below) "1. foo|"           "1. foo\n2. ")
-    (funcall run "below: checkbox [ ] EOL"     (me/bullet--below) "- [ ] foo|"        "- [ ] foo\n- [ ] ")
-    (funcall run "below: checkbox [X] EOL"     (me/bullet--below) "- [X] foo|"        "- [X] foo\n- [ ] ")
-    ;; headlines
-    (funcall run "below: h1 EOL"               (me/bullet--below) "* head|"           "* head\n* ")
-    (funcall run "below: h2 EOL"               (me/bullet--below) "** head|"          "** head\n** ")
-    (funcall run "below: h3 EOL"               (me/bullet--below) "*** head|"         "*** head\n*** ")
-    (funcall run "below: h2 TODO EOL"          (me/bullet--below) "** TODO head|"     "** TODO head\n** ")
-    (funcall run "below: h2 midline"           (me/bullet--below) "** hea|d"          "** head\n** ")
-    (funcall run "below: h2 BOL inserts below" (me/bullet--below) "|** head"          "** head\n** ")
-    ;; blank lines
-    (funcall run "below: blank under dash"     (me/bullet--below) "- foo\n|"          "- foo\n- ")
-    (funcall run "below: whitespace under h2"  (me/bullet--below) "** head\n   |"     "** head\n** ")
-    (funcall run "below: blank after prose h2" (me/bullet--below) "** head\nbody\n|"  "** head\nbody\n** ")
-    ;; plain text (the fix)
-    (funcall run "below: prose under h2 -> h2" (me/bullet--below) "** head\nbody|"    "** head\nbody\n** ")
-    (funcall run "below: prose under h1 -> h1" (me/bullet--below) "* head\nbody|"     "* head\nbody\n* ")
-    (funcall run "below: prose under h2, 2 lines" (me/bullet--below)
-             "** TODO message John Russell new dl dates\nonce you receive them\non fb Messenger|"
-             "** TODO message John Russell new dl dates\nonce you receive them\non fb Messenger\n** ")
-    (funcall run "below: item continuation -> item" (me/bullet--below) "- item\n  detail|"   "- item\n  detail\n- ")
-    (funcall run "below: indented item cont"   (me/bullet--below) "  - item\n    detail|" "  - item\n    detail\n  - ")
-    (funcall run "below: checkbox item cont"   (me/bullet--below) "- [ ] a\n  more|"  "- [ ] a\n  more\n- [ ] ")
-    (funcall run "below: top-of-file prose -> dash" (me/bullet--below) "just text|"   "just text\n- ")
-    (funcall run "below: prose under nested h3" (me/bullet--below)
-             "** parent\n*** child\nsome body|" "** parent\n*** child\nsome body\n*** ")
+    ;; ===================== s-RET (headline below) ==================
+    ;; ALWAYS a `*' headline, never a list bullet.  Level matches the
+    ;; enclosing heading (top-level -> level 1).  Current line is never split.
+    (funcall run "h-below: h1 EOL"            (me/bullet--h-below) "* head|"           "* head\n* ")
+    (funcall run "h-below: h2 EOL"            (me/bullet--h-below) "** head|"          "** head\n** ")
+    (funcall run "h-below: h3 EOL"            (me/bullet--h-below) "*** head|"         "*** head\n*** ")
+    (funcall run "h-below: h2 midline"        (me/bullet--h-below) "** hea|d"          "** head\n** ")
+    (funcall run "h-below: h2 TODO EOL"       (me/bullet--h-below) "** TODO head|"     "** TODO head\n** ")
+    (funcall run "h-below: h2 then sibling"   (me/bullet--h-below) "* one\n** two|"    "* one\n** two\n** ")
+    (funcall run "h-below: dash item -> h1"   (me/bullet--h-below) "- foo|"            "- foo\n* ")
+    (funcall run "h-below: dash item under h2"(me/bullet--h-below) "** head\n- foo|"   "** head\n- foo\n** ")
+    (funcall run "h-below: plus item -> h1"   (me/bullet--h-below) "+ foo|"            "+ foo\n* ")
+    (funcall run "h-below: numbered -> h1"    (me/bullet--h-below) "1. foo|"           "1. foo\n* ")
+    (funcall run "h-below: checkbox -> h1"    (me/bullet--h-below) "- [ ] foo|"        "- [ ] foo\n* ")
+    (funcall run "h-below: indented star -> h1" (me/bullet--h-below) "  * foo|"        "  * foo\n* ")
+    (funcall run "h-below: prose under h2 -> h2" (me/bullet--h-below) "** head\nbody|" "** head\nbody\n** ")
+    (funcall run "h-below: prose under h1 -> h1" (me/bullet--h-below) "* head\nbody|"  "* head\nbody\n* ")
+    (funcall run "h-below: prose top-of-file -> h1" (me/bullet--h-below) "just text|"  "just text\n* ")
+    (funcall run "h-below: blank under h2"    (me/bullet--h-below) "** head\n|"        "** head\n** ")
+    (funcall run "h-below: blank top-of-file" (me/bullet--h-below) "|"                 "* ")
 
-    ;; ===================== s-S-RET (above) ==========================
-    (funcall run "above: dash item EOL"        (me/bullet--above) "- foo|"            "- \n- foo")
-    (funcall run "above: plus item EOL"        (me/bullet--above) "+ foo|"            "+ \n+ foo")
-    (funcall run "above: indented star EOL"    (me/bullet--above) "  * foo|"          "  * \n  * foo")
-    (funcall run "above: numbered EOL renum"   (me/bullet--above) "1. foo|"           "1. \n2. foo")
-    (funcall run "above: checkbox [X] EOL"     (me/bullet--above) "- [X] foo|"        "- [ ] \n- [X] foo")
-    (funcall run "above: h2 EOL"               (me/bullet--above) "** head|"          "** \n** head")
-    (funcall run "above: h2 TODO EOL"          (me/bullet--above) "** TODO head|"     "** \n** TODO head")
-    (funcall run "above: h2 BOL inserts above" (me/bullet--above) "|** head"          "** \n** head")
-    (funcall run "above: blank under dash"     (me/bullet--above) "- foo\n|"          "- foo\n- ")
-    (funcall run "above: blank after prose h2" (me/bullet--above) "** head\nbody\n|"  "** head\nbody\n** ")
-    (funcall run "above: prose under h2 -> h2" (me/bullet--above) "** head\nbody|"    "** head\n** \nbody")
-    (funcall run "above: top-of-file prose"    (me/bullet--above) "just text|"        "- \njust text")
+    ;; ===================== s-S-RET (headline above) ================
+    (funcall run "h-above: h2 EOL"            (me/bullet--h-above) "** head|"          "** \n** head")
+    (funcall run "h-above: h2 BOL"            (me/bullet--h-above) "|** head"          "** \n** head")
+    (funcall run "h-above: h1 EOL"            (me/bullet--h-above) "* head|"           "* \n* head")
+    (funcall run "h-above: dash under h2"     (me/bullet--h-above) "** head\n- foo|"   "** head\n** \n- foo")
+    (funcall run "h-above: numbered under h2" (me/bullet--h-above) "** head\n1. foo|"  "** head\n** \n1. foo")
+    (funcall run "h-above: prose under h2"    (me/bullet--h-above) "** head\nbody|"    "** head\n** \nbody")
+    (funcall run "h-above: dash top-level -> h1" (me/bullet--h-above) "- foo|"        "* \n- foo")
+    (funcall run "h-above: prose top-of-file -> h1" (me/bullet--h-above) "just text|" "* \njust text")
+    (funcall run "h-above: blank under h2"    (me/bullet--h-above) "** head\n|"        "** head\n** ")
 
-    ;; ===================== plain RET (advice) =======================
-    (funcall run "RET: continue dash item"     (me/bullet--ret)   "- foo|"            "- foo\n- ")
-    (funcall run "RET: heading just newline"   (me/bullet--ret)   "** head|"          "** head\n")
-    (funcall run "RET: empty item exit top"    (me/bullet--ret)   "- |"               "")
+    ;; ===================== M-RET (dash below) ======================
+    ;; ALWAYS a `- ' dash, never a headline, never `+', never numbered,
+    ;; never a checkbox -- even on a list of another kind.  Indentation of
+    ;; the current line is copied so nested lists stay nested.
+    (funcall run "d-below: h1 -> dash"        (me/bullet--d-below) "* head|"           "* head\n- ")
+    (funcall run "d-below: h2 -> dash"        (me/bullet--d-below) "** head|"          "** head\n- ")
+    (funcall run "d-below: dash item EOL"     (me/bullet--d-below) "- foo|"            "- foo\n- ")
+    (funcall run "d-below: plus -> dash"      (me/bullet--d-below) "+ foo|"            "+ foo\n- ")
+    (funcall run "d-below: numbered -> dash"  (me/bullet--d-below) "1. foo|"           "1. foo\n- ")
+    (funcall run "d-below: checkbox -> dash"  (me/bullet--d-below) "- [ ] foo|"        "- [ ] foo\n- ")
+    (funcall run "d-below: checkbox [X] -> dash" (me/bullet--d-below) "- [X] foo|"    "- [X] foo\n- ")
+    (funcall run "d-below: indented dash"     (me/bullet--d-below) "  - bar|"          "  - bar\n  - ")
+    (funcall run "d-below: prose under h2"    (me/bullet--d-below) "** head\nbody|"    "** head\nbody\n- ")
+    (funcall run "d-below: prose top-of-file" (me/bullet--d-below) "just text|"        "just text\n- ")
+    (funcall run "d-below: blank under h2"    (me/bullet--d-below) "** head\n|"        "** head\n- ")
 
-    ;; ===================== point-after checks =======================
-    (me/bullet--run-point "point: bug case after prefix" (me/bullet--below)
-                          "** head\nbody|" ?\s)
-    (me/bullet--run-point "point: dash item after prefix" (me/bullet--below)
+    ;; ===================== M-S-RET (dash above) ====================
+    (funcall run "d-above: dash item EOL"     (me/bullet--d-above) "- foo|"            "- \n- foo")
+    (funcall run "d-above: h2 -> dash"        (me/bullet--d-above) "** head|"          "- \n** head")
+    (funcall run "d-above: prose under h2"    (me/bullet--d-above) "** head\nbody|"    "** head\n- \nbody")
+    (funcall run "d-above: prose top-of-file" (me/bullet--d-above) "just text|"        "- \njust text")
+    (funcall run "d-above: indented dash"     (me/bullet--d-above) "  - bar|"          "  - \n  - bar")
+
+    ;; ===================== plain RET (advice, unchanged) ===========
+    ;; Plain RET still CONTINUES the current list (matching its kind).
+    (funcall run "RET: continue dash item"    (me/bullet--ret)   "- foo|"              "- foo\n- ")
+    (funcall run "RET: heading just newline"  (me/bullet--ret)   "** head|"            "** head\n")
+    (funcall run "RET: empty item exit top"   (me/bullet--ret)   "- |"                 "")
+
+    ;; ===================== point-after checks ======================
+    (me/bullet--run-point "point: headline-below after prefix" (me/bullet--h-below)
+                          "** head|" ?\s)
+    (me/bullet--run-point "point: dash-below after prefix" (me/bullet--d-below)
                           "- foo|" ?\s))
   (princ (format "\n==== %d failure(s) ====\n" me/bullet--failures))
   (kill-emacs (if (zerop me/bullet--failures) 0 1)))
