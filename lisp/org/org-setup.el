@@ -73,9 +73,10 @@ Pass-through `:before' advice; ignores its arguments."
   (org-adapt-indentation nil)
   (org-blank-before-new-entry '((heading . nil) (plain-list-item . nil)))
   (org-catch-invisible-edits 'show-and-error)
-  ;; `SPC m t' runs `me/org-todo' -> `org-todo'; this makes it pop a
-  ;; fast-selection menu of TODO keywords (mirrors doom's localleader `t'
-  ;; binding) instead of silently cycling to the next state.
+  ;; Pop a fast-selection menu of TODO keywords (mirrors doom's
+  ;; localleader `t' binding) instead of silently cycling.  This is also
+  ;; Org's default and is re-forced inside `me/org-todo' (SPC m t), so it
+  ;; mainly keeps the plain `C-c C-t' binding consistent.
   (org-use-fast-todo-selection t)
   :config
   ;; Track TODOs in every .org under the vault (recursive) and keep the set
@@ -144,23 +145,39 @@ Pass-through `:before' advice; ignores its arguments."
   :after ox-html)
 
 ;;; --- TODO state (SPC m t) ------------------------------------------------
-;; SPC m t changes the TODO state of the headline at point.  This mirrors
-;; doom emacs' localleader `t' -> `org-todo' binding: with
-;; `org-use-fast-todo-selection' on (set above) `org-todo' pops a
-;; fast-selection menu of TODO keywords rather than silently cycling.  The
-;; meow leader key is global (not org-specific), so wrap `org-todo' to error
-;; cleanly in non-org buffers instead of backtracing.
+;; SPC m t changes the TODO state of the headline at point via Org's
+;; built-in fast-selection menu.  `org-todo' has two modes:
+;;
+;;   `org-use-fast-todo-selection' = t  -> pop a single-key menu in the
+;;     echo area, e.g. `(t) TODO (d) DONE', and read one key, so:
+;;
+;;       SPC m t t  -> mark TODO
+;;       SPC m t d  -> mark DONE
+;;       (extra sub-keys appear as more `org-todo-keywords' fast-keys
+;;        are defined)
+;;
+;;   `org-use-fast-todo-selection' = nil -> SILENTLY CYCLE to the next
+;;     state (this is the "mtt just cycles" behaviour to avoid).
+;;
+;; The default is `t', but `me/org-todo' LET-BINDs it to `t' around the
+;; call so the menu is guaranteed even if a package or a stale deploy
+;; has clobbered the global value to nil.  The meow leader key is global
+;; (not org-specific), so wrap `org-todo' to error cleanly in non-org
+;; buffers instead of backtracing.
 
 (declare-function org-todo "org")
 
 (defun me/org-todo ()
-  "Change the TODO state of the headline at point (doom-style).
-Calls `org-todo' in org-mode buffers (which shows the fast-selection
-menu); signals a `user-error' elsewhere so the global `SPC m t' leader
-key degrades gracefully outside org."
+  "Change the TODO state of the headline at point via a single-key menu.
+Runs `org-todo' with `org-use-fast-todo-selection' forced on, so it
+pops Org's built-in fast-selection menu of TODO keywords (e.g. `(t)
+TODO (d) DONE') and reads one key: `SPC m t t' marks TODO, `SPC m t d'
+marks DONE.  Errors cleanly outside org-mode so the global `SPC m t'
+leader key degrades gracefully."
   (interactive)
   (if (derived-mode-p 'org-mode)
-      (call-interactively #'org-todo)
+      (let ((org-use-fast-todo-selection t))
+        (call-interactively #'org-todo))
     (user-error "org-todo only works in org-mode buffers")))
 
 ;;; --- Meeting notes -------------------------------------------------------
