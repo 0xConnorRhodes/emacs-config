@@ -506,8 +506,12 @@ Ends the current recording if one is in progress; otherwise starts one."
         ;; the default app).
         '("i h" . browsel-gemini-send)
         '("C" . org-capture)
-       '("m t" . me/new-meeting-note)
-       '("m m" . me/new-quick-note)
+       ;; SPC m -- notes + org TODO.  `t' changes the headline TODO state
+       ;; via a fast-selection menu (doom-style; see `me/org-todo').
+       ;; `m' = meeting note, `y' = new (quick) note, `e' = task, `d' = daily.
+       '("m t" . me/org-todo)
+       '("m m" . me/new-meeting-note)
+       '("m y" . me/new-quick-note)
        '("m e" . me/new-task)
        '("m d" . me/daily-note)
       '("e w" . eww))
