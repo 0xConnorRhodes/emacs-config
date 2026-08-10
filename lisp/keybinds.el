@@ -508,9 +508,9 @@ Ends the current recording if one is in progress; otherwise starts one."
         '("C" . org-capture)
        ;; SPC m -- notes + org TODO.  `t' changes the headline TODO state
        ;; via a fast-selection menu (doom-style; see `me/org-todo').
-       ;; `m' = meeting note, `y' = new (quick) note, `e' = task, `d' = daily.
+       ;; `c' = meeting note, `y' = new (quick) note, `e' = task, `d' = daily.
        '("m t" . me/org-todo)
-       '("m m" . me/new-meeting-note)
+       '("m c" . me/new-meeting-note)
        '("m y" . me/new-quick-note)
        '("m e" . me/new-task)
        '("m d" . me/daily-note)
