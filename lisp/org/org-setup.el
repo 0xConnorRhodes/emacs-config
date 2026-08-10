@@ -150,32 +150,49 @@ Pass-through `:before' advice; ignores its arguments."
   :after ox-html)
 
 ;;; --- TODO state (SPC m t) ------------------------------------------------
-;; SPC m t changes the TODO state of the headline at point via Org's
-;; built-in single-key fast-selection menu.  IMPORTANT: the menu only
-;; appears because `org-todo-keywords' above defines fast-keys
-;; (`TODO(t)', `DONE(d)').  Without those parenthesised letters Org
-;; silently CYCLES states instead of showing the menu -- which is the
-;; "mtt just cycles" symptom.  With them:
+;; `SPC m t' is a prefix that sets/clears the headline TODO state with a
+;; single follow-up key:
 ;;
 ;;   SPC m t t  -> mark TODO
 ;;   SPC m t d  -> mark DONE
-;;   (and one key per extra `"WORD(k)"' keyword)
+;;   SPC m t x  -> remove the TODO keyword (clear)
 ;;
-;; The meow leader key is global (not org-specific), so wrap `org-todo'
-;; to error cleanly in non-org buffers instead of backtracing.
+;; Why a prefix and not `org-todo' directly?  `org-todo''s built-in
+;; fast-selection menu (still reachable on plain `C-c C-t' thanks to the
+;; parenthesised fast-keys above) clears on SPACE, not `x', and pressing
+;; an unbound key just cancels it -- `x' cannot be bound inside that
+;; menu.  A dedicated prefix lets us assign `x' (and any future state)
+;; explicitly.  Each sub-key calls `org-todo' with the keyword to set, or
+;; `'none' to clear; the wrapper errors cleanly outside org-mode so the
+;; global leader key degrades gracefully.
 
 (declare-function org-todo "org")
 
-(defun me/org-todo ()
-  "Change the TODO state of the headline at point via Org's single-key menu.
-Runs `org-todo', which -- thanks to the fast-keys in `org-todo-keywords'
--- pops the `(t) TODO (d) DONE' selection menu and reads one key: `SPC m
-t t' marks TODO, `SPC m t d' marks DONE.  Errors cleanly outside
-org-mode so the global `SPC m t' leader key degrades gracefully."
-  (interactive)
-  (if (derived-mode-p 'org-mode)
-      (call-interactively #'org-todo)
-    (user-error "org-todo only works in org-mode buffers")))
+(defun me/org-set-state (state)
+  "Set the current headline's TODO state.
+STATE is a keyword string to set, or nil to remove the keyword.
+Signals a `user-error' outside org-mode buffers."
+  (unless (derived-mode-p 'org-mode)
+    (user-error "org-todo only works in org-mode buffers"))
+  (if state (org-todo state) (org-todo 'none)))
+
+(defun me/org-set-todo ()
+  "Set the current headline's TODO state to TODO."
+  (interactive) (me/org-set-state "TODO"))
+
+(defun me/org-set-done ()
+  "Set the current headline's TODO state to DONE."
+  (interactive) (me/org-set-state "DONE"))
+
+(defun me/org-clear-todo ()
+  "Remove the TODO keyword from the current headline, if any."
+  (interactive) (me/org-set-state nil))
+
+(defvar me/org-todo-map (make-sparse-keymap)
+  "Prefix map under `SPC m t' for setting/clearing headline TODO state.")
+(define-key me/org-todo-map (kbd "t") #'me/org-set-todo)
+(define-key me/org-todo-map (kbd "d") #'me/org-set-done)
+(define-key me/org-todo-map (kbd "x") #'me/org-clear-todo)
 
 ;;; --- Meeting notes -------------------------------------------------------
 ;; SPC m c creates a new meeting note under $NOTES_DIR/mt as an org file.
