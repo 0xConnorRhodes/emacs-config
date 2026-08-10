@@ -52,8 +52,6 @@
 (defvar meow-insert-state-keymap)
 (defvar eldoc--doc-buffer)
 (defvar defining-kbd-macro)
-;; Defined in org-setup.el (loaded first); prefix map under `SPC m t'.
-(defvar me/org-todo-map)
 
 (defun me/find-note ()
   "Pick a file in the notes vault ($NOTES_DIR) and visit it as a buffer."
@@ -508,10 +506,11 @@ Ends the current recording if one is in progress; otherwise starts one."
         ;; the default app).
         '("i h" . browsel-gemini-send)
         '("C" . org-capture)
-       ;; SPC m -- notes + org TODO.  Under `mt' (`me/org-todo-map'):
-       ;; `mt t' = TODO, `mt d' = DONE, `mt x' = remove the TODO keyword.
+       ;; SPC m -- notes + org TODO.  `t' changes the headline TODO state
+       ;; via Org's single-key fast-selection menu (doom-style; see
+       ;; `me/org-todo'): `mt t' = TODO, `mt d' = DONE.
        ;; `c' = meeting note, `y' = new (quick) note, `e' = task, `d' = daily.
-       (cons "m t" me/org-todo-map)
+       '("m t" . me/org-todo)
        '("m c" . me/new-meeting-note)
        '("m y" . me/new-quick-note)
        '("m e" . me/new-task)
