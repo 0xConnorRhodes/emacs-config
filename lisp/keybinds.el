@@ -507,7 +507,8 @@ Ends the current recording if one is in progress; otherwise starts one."
         '("i h" . browsel-gemini-send)
         '("C" . org-capture)
        ;; SPC m -- notes + org TODO.  `t' changes the headline TODO state
-       ;; via a fast-selection menu (doom-style; see `me/org-todo').
+       ;; via Org's single-key fast-selection menu (doom-style; see
+       ;; `me/org-todo'): `mt t' = TODO, `mt d' = DONE.
        ;; `c' = meeting note, `y' = new (quick) note, `e' = task, `d' = daily.
        '("m t" . me/org-todo)
        '("m c" . me/new-meeting-note)
