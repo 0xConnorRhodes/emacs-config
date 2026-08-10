@@ -164,7 +164,7 @@ key degrades gracefully outside org."
     (user-error "org-todo only works in org-mode buffers")))
 
 ;;; --- Meeting notes -------------------------------------------------------
-;; SPC m m creates a new meeting note under $NOTES_DIR/mt as an org file.
+;; SPC m c creates a new meeting note under $NOTES_DIR/mt as an org file.
 
 (defun me/slugify (string)
   "Convert STRING to a URL-friendly slug.
