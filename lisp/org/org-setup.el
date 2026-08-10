@@ -73,6 +73,10 @@ Pass-through `:before' advice; ignores its arguments."
   (org-adapt-indentation nil)
   (org-blank-before-new-entry '((heading . nil) (plain-list-item . nil)))
   (org-catch-invisible-edits 'show-and-error)
+  ;; `SPC m t' runs `me/org-todo' -> `org-todo'; this makes it pop a
+  ;; fast-selection menu of TODO keywords (mirrors doom's localleader `t'
+  ;; binding) instead of silently cycling to the next state.
+  (org-use-fast-todo-selection t)
   :config
   ;; Track TODOs in every .org under the vault (recursive) and keep the set
   ;; fresh as notes are added -- no restart, no background timer.
@@ -138,3 +142,313 @@ Pass-through `:before' advice; ignores its arguments."
   ;; Without it org emits unstyled <pre> in the reveal deck.  Loads when
   ;; ox-html (the parent backend) loads.
   :after ox-html)
+
+;;; --- TODO state (SPC m t) ------------------------------------------------
+;; SPC m t changes the TODO state of the headline at point.  This mirrors
+;; doom emacs' localleader `t' -> `org-todo' binding: with
+;; `org-use-fast-todo-selection' on (set above) `org-todo' pops a
+;; fast-selection menu of TODO keywords rather than silently cycling.  The
+;; meow leader key is global (not org-specific), so wrap `org-todo' to error
+;; cleanly in non-org buffers instead of backtracing.
+
+(declare-function org-todo "org")
+
+(defun me/org-todo ()
+  "Change the TODO state of the headline at point (doom-style).
+Calls `org-todo' in org-mode buffers (which shows the fast-selection
+menu); signals a `user-error' elsewhere so the global `SPC m t' leader
+key degrades gracefully outside org."
+  (interactive)
+  (if (derived-mode-p 'org-mode)
+      (call-interactively #'org-todo)
+    (user-error "org-todo only works in org-mode buffers")))
+
+;;; --- Meeting notes -------------------------------------------------------
+;; SPC m m creates a new meeting note under $NOTES_DIR/mt as an org file.
+
+(defun me/slugify (string)
+  "Convert STRING to a URL-friendly slug.
+Lowercase, spaces to dashes, strip non-alphanumeric, collapse and trim dashes."
+  (let ((s (downcase string)))
+    (setq s (replace-regexp-in-string "[^a-z0-9 -]" "" s))
+    (setq s (replace-regexp-in-string " " "-" s))
+    (setq s (replace-regexp-in-string "-+" "-" s))
+    (replace-regexp-in-string "^-\\|-$" "" s)))
+
+(defun me/new-meeting-note (name)
+  "Create a new meeting note named NAME under $NOTES_DIR/mt and visit it.
+The note is saved as $NOTES_DIR/mt/<yymmdd>-<slug>.org, where SLUG is NAME
+converted by `me/slugify'. If the file already exists it is visited
+unchanged."
+  (interactive "sMeeting name: ")
+  (let* ((dir (expand-file-name "mt" me/notes-dir))
+         (stamp (format-time-string "%y%m%d"))
+         (slug (me/slugify name))
+         (path (expand-file-name (concat stamp "-" slug ".org") dir)))
+    (make-directory dir t)
+    (unless (file-exists-p path)
+      (with-temp-file path))
+    (find-file path)))
+
+;;; --- Quick notes ---------------------------------------------------------
+;; SPC m y creates a new quick note under $NOTES_DIR/q as an org file,
+;; timestamped to the second so every note gets a unique filename. Unlike
+;; `me/new-meeting-note' there is no name prompt — just capture and go.
+
+(defun me/new-quick-note ()
+  "Create a new quick note under $NOTES_DIR/q and visit it.
+The note is saved as $NOTES_DIR/q/<yymmdd>-<hhmmss>.org, created empty."
+  (interactive)
+  (let* ((dir (expand-file-name "q" me/notes-dir))
+         (stamp (format-time-string "%y%m%d-%H%M%S"))
+         (path (expand-file-name (concat stamp ".org") dir)))
+    (make-directory dir t)
+    (unless (file-exists-p path)
+      (with-temp-file path))
+    (find-file path)))
+
+;;; --- Tasks ---------------------------------------------------------------
+;; SPC m e creates a new task note under $NOTES_DIR/t. Same timestamped
+;; filename scheme as quick notes; the buffer is seeded with a level-1 TODO
+;; headline and point after `* TODO ' ready to type the title (mirrors the
+;; Android "New Task" launcher shortcut).
+
+(declare-function meow-insert "meow-command")
+
+(defun me/new-task ()
+  "Create a new task note under $NOTES_DIR/t and visit it.
+The note is saved as $NOTES_DIR/t/<yymmdd>-<hhmmss>.org, seeded with a
+TODO headline. Point starts after `* TODO '."
+  (interactive)
+  (let* ((dir (expand-file-name "t" me/notes-dir))
+         (stamp (format-time-string "%y%m%d-%H%M%S"))
+         (path (expand-file-name (concat stamp ".org") dir)))
+    (make-directory dir t)
+    (unless (file-exists-p path)
+      (with-temp-file path
+        (insert "* TODO ")))
+    (find-file path)
+    (goto-char (point-max))
+    (meow-insert)))
+
+;;; --- Daily note ----------------------------------------------------------
+;; SPC m d opens today's daily note under $NOTES_DIR/dn as an org file. The notes
+;; are created ahead of time by a nightly systemd timer (see
+;; modules/jobs/zk-cron.nix -> create-daily-note, running
+;; scripts/cron/create_daily_note.py),
+;; NOT by Emacs: if a note is missing, Emacs raises an error instead of
+;; silently creating a duplicate, which makes a notes-syncd sync gap obvious.
+;; Each note also carries Yesterday / Tomorrow file links (rendered from the
+;; template) for day-to-day navigation.
+
+(defconst me/daily-note-dir (expand-file-name "dn" me/notes-dir)
+  "Directory holding daily notes named <yymmdd>.org.")
+
+(defun me/daily-note--visit (stamp)
+  "Visit the daily note for YYMMDD STAMP, or signal an error if missing.
+The server creates notes ahead of time, so a missing note means sync
+trouble — refuse to create it here."
+  (let ((path (expand-file-name (concat stamp ".org") me/daily-note-dir)))
+    (if (file-exists-p path)
+        (find-file path)
+      (user-error "Daily note missing: %s (check notes-syncd)" path))))
+
+(defun me/daily-note ()
+  "Open today's daily note, or error if it has not synced yet."
+  (interactive)
+  (me/daily-note--visit (format-time-string "%y%m%d")))
+
+;;; --- bullet continuation ------------------------------------------------
+;; Plain RET on a plain-list item continues the bullet (matching its kind);
+;; RET on an empty item outdents it (or deletes the bullet at the top level)
+;; so a list can be exited.  Meow's `D' (`meow-open-below') inserts a matching
+;; item below without splitting the current line.  Plain RET and `D' thus
+;; CONTINUE whatever bullet kind the current item already has (`-', `+',
+;; numbered, checkbox) via `me/org--insert-matching-item-below'.
+;;
+;; The two dedicated key chords each force ONE bullet kind, ignoring the
+;; surrounding list entirely:
+;;
+;;   `s-RET' / `s-S-RET'  (Cmd-Enter / Cmd-Shift-Enter)  ALWAYS insert a `*'
+;;      headline below / above -- never a plain-list bullet, even when the
+;;      cursor is on a `- ' item.  The level matches the enclosing heading
+;;      (top-level text or a top-level list gets a level-1 `*').
+;;
+;;   `M-RET' / `M-S-RET'  (Opt-Return / Opt-Shift-Return)  ALWAYS insert a
+;;      `- ' dash item below / above -- never a headline, never a `+', never
+;;      numbered, never a checkbox, even when none of those is present.
+;;      Indentation is copied from the current line so nested lists stay
+;;      nested.
+;;
+;; Every chord moves point past the current line before inserting, so the
+;; current line is never split, and each ends in `(meow-insert)' so the new
+;; bullet can be named immediately, with point left right after the prefix.
+
+(declare-function org-at-item-p      "org-list")
+(declare-function org-outdent-item   "org-list")
+(declare-function org-insert-item    "org-list")
+(declare-function org-current-level  "org")
+;; `meow-insert' declared above for `me/new-task'.
+(defvar org-list-full-item-re)
+(defvar org-mode-map)
+
+(defun me/org--beginning-of-item-after-bullet ()
+  "Return position immediately after the current item's bullet/checkbox.
+Return nil when the current line is not a list item."
+  (save-excursion
+    (beginning-of-line 1)
+    (when (looking-at org-list-full-item-re)
+      (let ((box (match-end 3)))
+        (if (not box) (match-end 1)
+          (let ((after (char-after box)))
+            (if (and after (= after ? )) (1+ box) box)))))))
+
+(defun me/org--item-has-checkbox-p ()
+  "Return non-nil if the list item on the current line has a checkbox."
+  (save-excursion
+    (beginning-of-line 1)
+    (when (looking-at org-list-full-item-re)
+      (match-end 3))))
+
+(defun me/org--insert-matching-item-below ()
+  "Insert a new item below matching the current bullet and checkbox.
+Move to end of line first so the current item is never split.  Inserts
+below the whole item by design (`org-insert-item' at end of line)."
+  (end-of-line)
+  (org-insert-item (me/org--item-has-checkbox-p)))
+
+(defun me/org--blank-line-p ()
+  "Return non-nil if the current line is empty or whitespace-only."
+  (save-excursion
+    (beginning-of-line)
+    (looking-at-p "[ \t]*$")))
+
+(defun me/org--current-line-indentation ()
+  "Return the leading whitespace of the current line as a string."
+  (save-excursion
+    (beginning-of-line)
+    (buffer-substring-no-properties
+     (point) (progn (skip-syntax-forward " ") (point)))))
+
+(defun me/org--headline-prefix ()
+  "Return the `*'-and-space prefix for a new headline at point.
+Level 1 at the top of the file (or anywhere outside a headline); under
+a level-N heading the new headline is also level N.  `org-insert-heading'
+is NOT used: at BOL of a list item / body line it CONVERTS that line to
+a heading instead of inserting one above, so the prefix is built by
+hand from `org-current-level'."
+  (concat (make-string (or (org-current-level) 1) ?*) " "))
+
+(defun me/org-insert-headline-below ()
+  "Insert a `*' headline below the current line, never splitting it.
+Bound to `s-RET' (Cmd-Enter).  The level matches the enclosing heading
+(top-level text or a top-level list gets a level-1 `*').  A headline is
+inserted even when the cursor is on a `- ' list item.  On a blank line
+the headline is placed ON that line (its whitespace cleared, since a
+headline's `*' must sit at column 0)."
+  (interactive)
+  (let ((prefix (me/org--headline-prefix)))
+    (if (me/org--blank-line-p)
+        (delete-region (line-beginning-position) (line-end-position))
+      (end-of-line)
+      (insert "\n"))
+    (insert prefix))
+  (meow-insert))
+
+(defun me/org-insert-headline-above ()
+  "Insert a `*' headline above the current line, never splitting it.
+Bound to `s-S-RET' (Cmd-Shift-Enter), the above-mirror of
+`me/org-insert-headline-below'.  The level matches the enclosing
+heading.  On a blank line the headline is placed ON that line."
+  (interactive)
+  (let ((prefix (me/org--headline-prefix)))
+    (cond
+     ((me/org--blank-line-p)
+      (delete-region (line-beginning-position) (line-end-position))
+      (insert prefix))
+     (t
+      (beginning-of-line)
+      (insert prefix "\n")
+      (forward-line -1)
+      (end-of-line))))
+  (meow-insert))
+
+(defun me/org-insert-dash-below ()
+  "Insert a `- ' dash item below the current line, never splitting it.
+Bound to `M-RET' (Opt-Return).  Always a plain dash bullet (never a
+headline, never `+', never numbered, never a checkbox), even when none
+is present.  Indentation is copied from the current line so nested
+lists stay nested; on a blank line the dash is placed ON that line
+(preserving its indentation)."
+  (interactive)
+  (if (me/org--blank-line-p)
+      (let ((indent (me/org--current-line-indentation)))
+        (delete-region (line-beginning-position) (line-end-position))
+        (insert indent "- "))
+    (let ((indent (me/org--current-line-indentation)))
+      (end-of-line)
+      (insert "\n" indent "- ")))
+  (meow-insert))
+
+(defun me/org-insert-dash-above ()
+  "Insert a `- ' dash item above the current line, never splitting it.
+Bound to `M-S-RET' (Opt-Shift-Return), the above-mirror of
+`me/org-insert-dash-below'.  On a blank line the dash is placed ON that
+line."
+  (interactive)
+  (if (me/org--blank-line-p)
+      (let ((indent (me/org--current-line-indentation)))
+        (delete-region (line-beginning-position) (line-end-position))
+        (insert indent "- "))
+    (let ((indent (me/org--current-line-indentation)))
+      (beginning-of-line)
+      (insert indent "- " "\n")
+      (forward-line -1)
+      (end-of-line)))
+  (meow-insert))
+
+(defun me/org--return-continue-list (orig &rest args)
+  "Continue org lists on plain RET instead of splitting the line.
+`ORIG' is the original `org-return'; `ARGS' its arguments.  With a
+prefix arg (`current-prefix-arg'), off a list item, or outside org
+mode, fall back to default behaviour."
+  (if (or current-prefix-arg
+          (not (derived-mode-p 'org-mode))
+          (not (save-excursion (org-at-item-p))))
+      (apply orig args)
+    (let ((after-bullet (me/org--beginning-of-item-after-bullet)))
+      (if (and (eolp) after-bullet (= after-bullet (line-end-position)))
+          ;; Empty item at end of line: exit the list.  Outdent one level,
+          ;; or delete the bullet if already at the outermost level.
+          (condition-case nil
+              (org-outdent-item)
+            (error (delete-region (line-beginning-position)
+                                  (line-beginning-position 2))))
+        ;; Otherwise insert a matching item below, without splitting.
+        (me/org--insert-matching-item-below)))))
+
+(defun me/org--meow-open-below-continue (orig)
+  "Continue org lists when opening a line below with `meow-open-below'.
+`ORIG' is the original `meow-open-below'.  On a list item, insert a
+matching item below and enter insert state; otherwise behave normally."
+  (if (or (not (derived-mode-p 'org-mode))
+          (not (save-excursion (org-at-item-p))))
+      (funcall orig)
+    (me/org--insert-matching-item-below)
+    (meow-insert)))
+
+(with-eval-after-load 'org
+  (require 'org-list)
+  ;; Cmd-Enter / Cmd-Shift-Enter -> always a `*' headline (below / above).
+  (define-key org-mode-map (kbd "s-<return>")   #'me/org-insert-headline-below)
+  (define-key org-mode-map (kbd "s-S-<return>") #'me/org-insert-headline-above)
+  ;; Opt-Return / Opt-Shift-Return -> always a `- ' dash item (below / above).
+  ;; These override org's stock `org-meta-return' / `org-insert-todo-heading'.
+  (define-key org-mode-map (kbd "M-<return>")   #'me/org-insert-dash-below)
+  (define-key org-mode-map (kbd "M-S-<return>") #'me/org-insert-dash-above)
+  (advice-add 'org-return :around #'me/org--return-continue-list))
+
+(with-eval-after-load 'meow-command
+  (advice-add 'meow-open-below :around #'me/org--meow-open-below-continue))
+
+(provide 'org-setup)
