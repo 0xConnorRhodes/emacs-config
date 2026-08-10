@@ -73,11 +73,16 @@ Pass-through `:before' advice; ignores its arguments."
   (org-adapt-indentation nil)
   (org-blank-before-new-entry '((heading . nil) (plain-list-item . nil)))
   (org-catch-invisible-edits 'show-and-error)
-  ;; Pop a fast-selection menu of TODO keywords (mirrors doom's
-  ;; localleader `t' binding) instead of silently cycling.  This is also
-  ;; Org's default and is re-forced inside `me/org-todo' (SPC m t), so it
-  ;; mainly keeps the plain `C-c C-t' binding consistent.
-  (org-use-fast-todo-selection t)
+  ;; TODO workflow with EXPLICIT fast-selection keys.  Org only shows the
+  ;; single-key selection menu (e.g. `(t) TODO (d) DONE') when a keyword
+  ;; carries a letter in parens -- without one, `org-todo' silently CYCLES
+  ;; to the next state no matter what `org-use-fast-todo-selection' is
+  ;; (its default `auto' means "use the menu whenever fast-keys exist",
+  ;; and a plain `t' is coerced back to `auto' by the option's :set).
+  ;; These keys are what make `SPC m t t' = TODO, `SPC m t d' = DONE; add
+  ;; more `"WORD(k)"' entries (e.g. `"NEXT(n)"') to grow the menu.
+  (org-todo-keywords '((sequence "TODO(t)" "|" "DONE(d)")))
+  (org-use-fast-todo-selection 'auto)    ; default; set for clarity/robustness
   :config
   ;; Track TODOs in every .org under the vault (recursive) and keep the set
   ;; fresh as notes are added -- no restart, no background timer.
@@ -146,38 +151,30 @@ Pass-through `:before' advice; ignores its arguments."
 
 ;;; --- TODO state (SPC m t) ------------------------------------------------
 ;; SPC m t changes the TODO state of the headline at point via Org's
-;; built-in fast-selection menu.  `org-todo' has two modes:
+;; built-in single-key fast-selection menu.  IMPORTANT: the menu only
+;; appears because `org-todo-keywords' above defines fast-keys
+;; (`TODO(t)', `DONE(d)').  Without those parenthesised letters Org
+;; silently CYCLES states instead of showing the menu -- which is the
+;; "mtt just cycles" symptom.  With them:
 ;;
-;;   `org-use-fast-todo-selection' = t  -> pop a single-key menu in the
-;;     echo area, e.g. `(t) TODO (d) DONE', and read one key, so:
+;;   SPC m t t  -> mark TODO
+;;   SPC m t d  -> mark DONE
+;;   (and one key per extra `"WORD(k)"' keyword)
 ;;
-;;       SPC m t t  -> mark TODO
-;;       SPC m t d  -> mark DONE
-;;       (extra sub-keys appear as more `org-todo-keywords' fast-keys
-;;        are defined)
-;;
-;;   `org-use-fast-todo-selection' = nil -> SILENTLY CYCLE to the next
-;;     state (this is the "mtt just cycles" behaviour to avoid).
-;;
-;; The default is `t', but `me/org-todo' LET-BINDs it to `t' around the
-;; call so the menu is guaranteed even if a package or a stale deploy
-;; has clobbered the global value to nil.  The meow leader key is global
-;; (not org-specific), so wrap `org-todo' to error cleanly in non-org
-;; buffers instead of backtracing.
+;; The meow leader key is global (not org-specific), so wrap `org-todo'
+;; to error cleanly in non-org buffers instead of backtracing.
 
 (declare-function org-todo "org")
 
 (defun me/org-todo ()
-  "Change the TODO state of the headline at point via a single-key menu.
-Runs `org-todo' with `org-use-fast-todo-selection' forced on, so it
-pops Org's built-in fast-selection menu of TODO keywords (e.g. `(t)
-TODO (d) DONE') and reads one key: `SPC m t t' marks TODO, `SPC m t d'
-marks DONE.  Errors cleanly outside org-mode so the global `SPC m t'
-leader key degrades gracefully."
+  "Change the TODO state of the headline at point via Org's single-key menu.
+Runs `org-todo', which -- thanks to the fast-keys in `org-todo-keywords'
+-- pops the `(t) TODO (d) DONE' selection menu and reads one key: `SPC m
+t t' marks TODO, `SPC m t d' marks DONE.  Errors cleanly outside
+org-mode so the global `SPC m t' leader key degrades gracefully."
   (interactive)
   (if (derived-mode-p 'org-mode)
-      (let ((org-use-fast-todo-selection t))
-        (call-interactively #'org-todo))
+      (call-interactively #'org-todo)
     (user-error "org-todo only works in org-mode buffers")))
 
 ;;; --- Meeting notes -------------------------------------------------------
