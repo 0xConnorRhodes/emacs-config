@@ -302,6 +302,8 @@ trouble — refuse to create it here."
 (declare-function org-outdent-item   "org-list")
 (declare-function org-insert-item    "org-list")
 (declare-function org-current-level  "org")
+(declare-function org-at-heading-p   "org")
+(declare-function org-end-of-subtree "org")
 ;; `meow-insert' declared above for `me/new-task'.
 (defvar org-list-full-item-re)
 (defvar org-mode-map)
@@ -369,13 +371,30 @@ Bound to `s-RET' (Cmd-Enter).  The level matches the enclosing heading
 (top-level text or a top-level list gets a level-1 `*').  A headline is
 inserted even when the cursor is on a `- ' list item.  On a blank line
 the headline is placed ON that line (its whitespace cleared, since a
-headline's `*' must sit at column 0)."
+headline's `*' must sit at column 0).
+
+When point is on a headline, the new sibling headline is inserted AFTER
+the whole subtree (body text + child headings), not directly below the
+title line -- mirroring `org-insert-heading-respect-content'.  This
+matters most when the heading is FOLDED: its body is invisible, so a
+plain end-of-line insert would silently land between the title and its
+body, splitting the subtree.  `org-end-of-subtree' is called with
+INVISIBLE-OK = t so folded text is traversed to the real subtree end."
   (interactive)
   (let ((prefix (me/org--headline-prefix)))
-    (if (me/org--blank-line-p)
-        (delete-region (line-beginning-position) (line-end-position))
-      (end-of-line)
+    (cond
+     ;; On a heading: jump past the whole subtree (body + child headings)
+     ;; so the new sibling lands BELOW the current heading's body, not
+     ;; between the title and its body.  invisible-ok = t traverses a
+     ;; folded subtree's invisible text to the true end.
+     ((org-at-heading-p)
+      (org-end-of-subtree t)            ; point -> end of last content line
       (insert "\n"))
+     ((me/org--blank-line-p)
+      (delete-region (line-beginning-position) (line-end-position)))
+     (t
+      (end-of-line)
+      (insert "\n")))
     (insert prefix))
   (meow-insert))
 
