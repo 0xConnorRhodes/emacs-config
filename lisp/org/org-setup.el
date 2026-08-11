@@ -288,11 +288,12 @@ trouble — refuse to create it here."
 ;;      cursor is on a `- ' item.  The level matches the enclosing heading
 ;;      (top-level text or a top-level list gets a level-1 `*').
 ;;
-;;   `M-RET' / `M-S-RET'  (Opt-Return / Opt-Shift-Return)  ALWAYS insert a
-;;      `- ' dash item below / above -- never a headline, never a `+', never
-;;      numbered, never a checkbox, even when none of those is present.
-;;      Indentation is copied from the current line so nested lists stay
-;;      nested.
+;;   `M-RET' / `M-S-RET'  (Opt-Return / Opt-Shift-Return)  insert a dash
+;;      item below / above that MATCHES the current line's checkbox state:
+;;      `- [ ] ' when the current line is a checkbox item (`- [ ]'/`- [x]',
+;;      always freshly unchecked), plain `- ' otherwise -- never a headline,
+;;      never `+', never numbered.  Indentation is copied from the current
+;;      line so nested lists stay nested.
 ;;
 ;; Every chord moves point past the current line before inserting, so the
 ;; current line is never split, and each ends in `(meow-insert)' so the new
@@ -335,6 +336,17 @@ before it counts as being to the LEFT of the bullet."
     (beginning-of-line 1)
     (when (looking-at org-list-full-item-re)
       (match-end 3))))
+
+(defun me/org--dash-bullet ()
+  "Return the dash bullet prefix matching the current line's checkbox state.
+`- [ ] ' when the current line is a checkbox item (`- [ ]'/`- [x]',
+always freshly unchecked), plain `- ' otherwise (plain dash item,
+non-list line, or blank line).  Used by the Opt-Return chords so they
+continue the bullet kind already in use, rather than always forcing a
+bare `- '."
+  (if (me/org--item-has-checkbox-p)
+      "- [ ] "
+    "- "))
 
 (defun me/org--insert-matching-item-below ()
   "Insert a new item below matching the current bullet and checkbox.
@@ -417,35 +429,38 @@ heading.  On a blank line the headline is placed ON that line."
   (meow-insert))
 
 (defun me/org-insert-dash-below ()
-  "Insert a `- ' dash item below the current line, never splitting it.
-Bound to `M-RET' (Opt-Return).  Always a plain dash bullet (never a
-headline, never `+', never numbered, never a checkbox), even when none
-is present.  Indentation is copied from the current line so nested
-lists stay nested; on a blank line the dash is placed ON that line
-(preserving its indentation)."
+  "Insert a dash item below the current line, never splitting it.
+Bound to `M-RET' (Opt-Return).  The bullet MATCHES the current line's
+checkbox state (see `me/org--dash-bullet'): `- [ ] ' when the current
+line is a checkbox item (always freshly unchecked), plain `- '
+otherwise.  Never a headline, never `+', never numbered.  Indentation
+is copied from the current line so nested lists stay nested; on a
+blank line the dash is placed ON that line (preserving its
+indentation)."
   (interactive)
-  (if (me/org--blank-line-p)
-      (let ((indent (me/org--current-line-indentation)))
+  (let ((prefix (concat (me/org--current-line-indentation)
+                        (me/org--dash-bullet))))
+    (if (me/org--blank-line-p)
         (delete-region (line-beginning-position) (line-end-position))
-        (insert indent "- "))
-    (let ((indent (me/org--current-line-indentation)))
       (end-of-line)
-      (insert "\n" indent "- ")))
+      (insert "\n"))
+    (insert prefix))
   (meow-insert))
 
 (defun me/org-insert-dash-above ()
-  "Insert a `- ' dash item above the current line, never splitting it.
+  "Insert a dash item above the current line, never splitting it.
 Bound to `M-S-RET' (Opt-Shift-Return), the above-mirror of
-`me/org-insert-dash-below'.  On a blank line the dash is placed ON that
-line."
+`me/org-insert-dash-below'.  The bullet MATCHES the current line's
+checkbox state (see `me/org--dash-bullet'): `- [ ] ' when the current
+line is a checkbox item, plain `- ' otherwise.  On a blank line the
+dash is placed ON that line."
   (interactive)
-  (if (me/org--blank-line-p)
-      (let ((indent (me/org--current-line-indentation)))
+  (let ((prefix (concat (me/org--current-line-indentation)
+                        (me/org--dash-bullet))))
+    (if (me/org--blank-line-p)
         (delete-region (line-beginning-position) (line-end-position))
-        (insert indent "- "))
-    (let ((indent (me/org--current-line-indentation)))
       (beginning-of-line)
-      (insert indent "- " "\n")
+      (insert prefix "\n")
       (forward-line -1)
       (end-of-line)))
   (meow-insert))
