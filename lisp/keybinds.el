@@ -330,9 +330,6 @@ Ends the current recording if one is in progress; otherwise starts one."
    '("U" . meow-back-symbol)
    '("o" . meow-next-word)
    '("O" . meow-next-symbol)
-   ;; symbol motion also reachable on Option-u / Option-o (normal state only).
-   '("M-u" . meow-back-symbol)
-   '("M-o" . meow-next-symbol)
 
     ;; selection / grab
     '("a" . meow-word)
