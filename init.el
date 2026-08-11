@@ -92,6 +92,7 @@
 (require 'enlight-config)
 (require 'dictation)
 (require 'locked-mode)
+(require 's2-storage)
 (require 'browsel-setup)
 
 ;; Personal knobs (harness/model/build flags). Loaded LAST so it can
@@ -136,6 +137,7 @@
                      ("enlight-config" . "lisp/")
                      ("dictation" . "lisp/")
                      ("locked-mode" . "lisp/")
+                     ("s2-storage" . "lisp/")
                      ("browsel-setup" . "lisp/")
                      ;; browsel-setup does (require 'browsel-common), which is
                      ;; a no-op once the feature is in `features' — so the
