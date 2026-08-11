@@ -443,10 +443,12 @@ Ends the current recording if one is in progress; otherwise starts one."
         ;; the default app).
         '("i h" . browsel-gemini-send)
         '("C" . org-capture)
-       ;; SPC m -- notes + org TODO.  `t' changes the headline TODO state
-       ;; via Org's single-key fast-selection menu (doom-style; see
-       ;; `me/org-todo'): `mt t' = TODO, `mt d' = DONE.
+       ;; SPC m -- notes + org TODO.  `a' opens the org agenda dispatcher
+       ;; (org-agenda).  `t' changes the headline TODO state via Org's
+       ;; single-key fast-selection menu (doom-style; see `me/org-todo'):
+       ;; `mt t' = TODO, `mt d' = DONE.
        ;; `c' = meeting note, `y' = new (quick) note, `e' = task, `d' = daily.
+       '("m a" . org-agenda)
        '("m t" . me/org-todo)
        '("m c" . me/new-meeting-note)
        '("m y" . me/new-quick-note)
