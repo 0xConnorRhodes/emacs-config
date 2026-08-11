@@ -146,6 +146,11 @@ point (e.g. ?\\s for `right after the bullet prefix')."
     (funcall run "RET: continue dash item"    (me/bullet--ret)   "- foo|"              "- foo\n- ")
     (funcall run "RET: heading just newline"  (me/bullet--ret)   "** head|"            "** head\n")
     (funcall run "RET: empty item exit top"   (me/bullet--ret)   "- |"                 "")
+    ;; Cursor at/before the bullet: plain RET just splits the line there
+    ;; (pushes the item down) -- it does NOT continue the list.
+    (funcall run "RET: BOL before bullet"     (me/bullet--ret)   "|- foo"              "\n- foo")
+    (funcall run "RET: on bullet char"        (me/bullet--ret)   "|-foo"               "\n-foo")
+    (funcall run "RET: in indent before bullet" (me/bullet--ret) "  |- foo"            "  \n- foo")
 
     ;; ===================== point-after checks ======================
     (me/bullet--run-point "point: headline-below after prefix" (me/bullet--h-below)
