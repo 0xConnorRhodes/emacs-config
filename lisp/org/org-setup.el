@@ -317,6 +317,16 @@ Return nil when the current line is not a list item."
           (let ((after (char-after box)))
             (if (and after (= after ? )) (1+ box) box)))))))
 
+(defun me/org--bullet-start ()
+  "Return the buffer position of the current list item's bullet.
+Assumes the current line is a list item.  This is the first
+non-whitespace column (the bullet character itself); point at or
+before it counts as being to the LEFT of the bullet."
+  (save-excursion
+    (beginning-of-line)
+    (skip-syntax-forward " ")
+    (point)))
+
 (defun me/org--item-has-checkbox-p ()
   "Return non-nil if the list item on the current line has a checkbox."
   (save-excursion
@@ -424,22 +434,32 @@ line."
 (defun me/org--return-continue-list (orig &rest args)
   "Continue org lists on plain RET instead of splitting the line.
 `ORIG' is the original `org-return'; `ARGS' its arguments.  With a
-prefix arg (`current-prefix-arg'), off a list item, or outside org
-mode, fall back to default behaviour."
+prefix arg (`current-prefix-arg'), off a list item, outside org mode,
+or with point at/before the bullet (i.e. to the LEFT of the bullet),
+fall back to default `org-return' behaviour -- the item line is split
+at point and pushed down, no new bullet is added.  The list is only
+continued (matching kind; an empty item at EOL exits the list) when
+point is to the RIGHT of the bullet."
   (if (or current-prefix-arg
           (not (derived-mode-p 'org-mode))
           (not (save-excursion (org-at-item-p))))
       (apply orig args)
-    (let ((after-bullet (me/org--beginning-of-item-after-bullet)))
-      (if (and (eolp) after-bullet (= after-bullet (line-end-position)))
-          ;; Empty item at end of line: exit the list.  Outdent one level,
-          ;; or delete the bullet if already at the outermost level.
-          (condition-case nil
-              (org-outdent-item)
-            (error (delete-region (line-beginning-position)
-                                  (line-beginning-position 2))))
-        ;; Otherwise insert a matching item below, without splitting.
-        (me/org--insert-matching-item-below)))))
+    (let ((after-bullet (me/org--beginning-of-item-after-bullet))
+          (bullet-start (me/org--bullet-start)))
+      (cond
+       ;; Point at/before the bullet: a plain RET should just split the
+       ;; line there (pushing the item down) -- NOT continue the list.
+       ((<= (point) bullet-start)
+        (apply orig args))
+       ;; Empty item at end of line: exit the list.  Outdent one level,
+       ;; or delete the bullet if already at the outermost level.
+       ((and (eolp) after-bullet (= after-bullet (line-end-position)))
+        (condition-case nil
+            (org-outdent-item)
+          (error (delete-region (line-beginning-position)
+                                (line-beginning-position 2)))))
+       ;; Otherwise insert a matching item below, without splitting.
+       (t (me/org--insert-matching-item-below))))))
 
 (defun me/org--meow-open-below-continue (orig)
   "Continue org lists when opening a line below with `meow-open-below'.
