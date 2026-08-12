@@ -78,6 +78,16 @@ works unchanged on any host that has the agent_folders checked out
   :type '(choice (const :tag "Pi default" nil) string)
   :group 'me-chat-with-file)
 
+(defcustom me-chat-with-file-timeout 120
+  "Seconds of silence from the agent before a turn is force-settled.
+A watchdog is armed when a turn begins and rearmed on every streamed event
+\(text/thinking/tool). If the agent produces nothing for this long — e.g. the
+underlying pi model request stalls on a wedged network connection with no
+timeout of its own — the turn is aborted and settled with an error so the
+panel never hangs at `generating…' forever. Nil disables the watchdog."
+  :type '(choice (const :tag "No timeout" nil) integer)
+  :group 'me-chat-with-file)
+
 ;;; --- buffer-local state --------------------------------------------------
 ;;
 ;; Declared with `defvar-local' so the byte-compiler knows about them; the
@@ -115,6 +125,9 @@ this marker (so it joins the transcript above the prompt).")
 
 (defvar-local me/cwf--generating nil
   "Whether an agent turn is in flight.")
+
+(defvar-local me/cwf--watchdog nil
+  "Timer that force-settles a silent turn (see `me-chat-with-file-timeout').")
 
 (defvar-local me/cwf--messages nil
   "Chronological list of finalized message alists ({role,text,tools?}).")
@@ -264,6 +277,8 @@ pi's JSONL values are strings, so compare with `equal' (NOT `eq' on symbols)."
 
 (defun me/cwf--on-event (msg type)
   "Handle one streamed pi agent event."
+  ;; Any event is a sign of life: push the silence deadline back.
+  (when me/cwf--generating (me/cwf--watchdog-arm))
   (pcase type
     ("message_update"
      (let* ((ev (alist-get 'assistantMessageEvent msg))
@@ -295,6 +310,45 @@ pi's JSONL values are strings, so compare with `equal' (NOT `eq' on symbols)."
             (me/cwf--settle))
           (me/cwf--update-header)
           (message "chat-with-file: pi %s" (string-trim event)))))))
+
+;;; --- generation watchdog -------------------------------------------------
+;;
+;; pi's model request has no client-side timeout, so a wedged upstream
+;; connection (request sent, nothing coming back) leaves pi blocked on the
+;; socket and Emacs blocked on pi — the panel sits at `generating…' forever
+;; with no `agent_settled' ever arriving. This watchdog bounds that: armed
+;; when a turn begins, rearmed on every streamed event, and if it ever fires
+;; it aborts pi (best-effort) and settles the turn with an error.
+
+(defun me/cwf--watchdog-cancel ()
+  "Cancel the generation watchdog timer if armed."
+  (when me/cwf--watchdog
+    (cancel-timer me/cwf--watchdog)
+    (setq me/cwf--watchdog nil)))
+
+(defun me/cwf--watchdog-arm ()
+  "(Re)arm the generation watchdog for the current chat buffer.
+No-op when `me-chat-with-file-timeout' is nil or no turn is in flight."
+  (me/cwf--watchdog-cancel)
+  (when (and me-chat-with-file-timeout me/cwf--generating)
+    (let ((buf (current-buffer)))
+      (setq me/cwf--watchdog
+            (run-at-time me-chat-with-file-timeout nil
+                         #'me/cwf--watchdog-fire buf)))))
+
+(defun me/cwf--watchdog-fire (buf)
+  "Force-settle a silent turn in BUF: surface a timeout, abort pi, settle."
+  (when (buffer-live-p buf)
+    (with-current-buffer buf
+      (setq me/cwf--watchdog nil)
+      (when me/cwf--generating
+        (when (and me/cwf--proc (process-live-p me/cwf--proc))
+          (ignore-errors
+            (me/cwf--command '(("type" . "abort")) (lambda (_)))))
+        (me/cwf--stream-error
+         (format "no response for %ss — turn timed out (agent/network stalled)"
+                 me-chat-with-file-timeout))
+        (me/cwf--settle)))))
 
 ;;; --- streaming render ----------------------------------------------------
 ;;
@@ -345,6 +399,7 @@ keep reasoning out of the body."
   (setq me/cwf--acc-text nil
         me/cwf--acc-tools nil
         me/cwf--generating nil)
+  (me/cwf--watchdog-cancel)
   (me/cwf--render)
   (me/cwf--revert-file))
 
@@ -398,7 +453,10 @@ boundary char), so without it this very function would signal
   (let ((inhibit-read-only t))
     (delete-region me/cwf--prompt-marker (point-max)))
   ;; Full re-render draws the user message + opens the live assistant turn.
-  (me/cwf--render))
+  (me/cwf--render)
+  ;; Bound the wait: if the agent goes silent (e.g. a stalled pi model
+  ;; request), the watchdog force-settles instead of hanging forever.
+  (me/cwf--watchdog-arm))
 
 (defun me/cwf-send ()
   "Send the prompt to the local agent about the target file.
@@ -443,6 +501,7 @@ content. The file path is injected into the first message of each conversation."
         me/cwf--acc-tools nil
         me/cwf--messages nil
         me/cwf--context-injected nil)
+  (me/cwf--watchdog-cancel)
   (me/cwf--render)
   (when (and me/cwf--proc (process-live-p me/cwf--proc))
     (me/cwf--command
@@ -614,6 +673,7 @@ for any future use."
 
 (defun me/cwf--cleanup ()
   "Stop the pi process when the chat buffer is killed."
+  (me/cwf--watchdog-cancel)
   (when me/cwf--proc
     (ignore-errors (delete-process me/cwf--proc))
     (setq me/cwf--proc nil)))
@@ -649,6 +709,7 @@ for any future use."
   ;; learnings/marker-insertion-type-reverses-streamed-text.md).
   (setq me/cwf--prompt-marker (set-marker (make-marker) (point-min)))
   (setq me/cwf--generating nil)
+  (setq me/cwf--watchdog nil)
   (setq me/cwf--messages nil)
   (setq me/cwf--acc-text nil)
   (setq me/cwf--acc-tools nil)
