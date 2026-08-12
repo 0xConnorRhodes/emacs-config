@@ -295,6 +295,13 @@ trouble — refuse to create it here."
 ;;      never `+', never numbered.  Indentation is copied from the current
 ;;      line so nested lists stay nested.
 ;;
+;;   `S-RET' (Shift-Return) inserts a CONTINUATION line of the current
+;;      item -- a new line indented to align with the item's body (the column
+;;      right after `- ' / `- [ ] ' / the numbered bullet) but with NO new
+;;      bullet, so more content can be appended to the SAME item instead of
+;;      starting a new one.  Plain RET starts a fresh item; `S-RET' extends
+;;      the current one.  Off a list item it falls back to a normal return.
+;;
 ;; Every chord moves point past the current line before inserting, so the
 ;; current line is never split, and each ends in `(meow-insert)' so the new
 ;; bullet can be named immediately, with point left right after the prefix.
@@ -305,6 +312,7 @@ trouble — refuse to create it here."
 (declare-function org-current-level  "org")
 (declare-function org-at-heading-p   "org")
 (declare-function org-end-of-subtree "org")
+(declare-function org-return         "org")
 ;; `meow-insert' declared above for `me/new-task'.
 (defvar org-list-full-item-re)
 (defvar org-mode-map)
@@ -465,6 +473,27 @@ dash is placed ON that line."
       (end-of-line)))
   (meow-insert))
 
+(defun me/org-insert-continuation-below ()
+  "Insert a body-continuation line for the current list item, no new bullet.
+Bound to `S-<return>' (Shift-Return).  On a list item, move to end of line
+and insert a new line indented to align with the item's body -- the column
+right after the bullet and checkbox (`- ' / `- [ ] ' / a numbered bullet) --
+so the new line belongs to the SAME item rather than continuing the list
+with a fresh bullet.  This is the 'add more content to THIS item' return:
+plain RET starts a new item, `S-RET' instead appends to the current one.
+The current line is never split.  Off a list item it behaves like a normal
+return (delegating to `org-return')."
+  (interactive)
+  (if (not (save-excursion (org-at-item-p)))
+      (org-return)
+    (let ((after-bullet (me/org--beginning-of-item-after-bullet)))
+      (end-of-line)
+      (insert "\n")
+      (insert (make-string (save-excursion (goto-char after-bullet)
+                                           (current-column))
+                           ? )))
+    (meow-insert)))
+
 (defun me/org--return-continue-list (orig &rest args)
   "Continue org lists on plain RET instead of splitting the line.
 `ORIG' is the original `org-return'; `ARGS' its arguments.  With a
@@ -514,6 +543,9 @@ matching item below and enter insert state; otherwise behave normally."
   ;; These override org's stock `org-meta-return' / `org-insert-todo-heading'.
   (define-key org-mode-map (kbd "M-<return>")   #'me/org-insert-dash-below)
   (define-key org-mode-map (kbd "M-S-<return>") #'me/org-insert-dash-above)
+  ;; Shift-Return -> insert a continuation line for the current item (no new
+  ;; bullet), so more content can be appended to the same item.
+  (define-key org-mode-map (kbd "S-<return>")   #'me/org-insert-continuation-below)
   (advice-add 'org-return :around #'me/org--return-continue-list))
 
 (with-eval-after-load 'meow-command
