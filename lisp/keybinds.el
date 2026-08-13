@@ -46,6 +46,7 @@
 (declare-function me/motion-enter          "dired-setup")
 (declare-function me/motion-up             "dired-setup")
 (declare-function me/motion-revert         "dired-setup")
+(declare-function me/motion-mark           "dired-setup")
 (defvar meow-cheatsheet-layout)
 (defvar meow-cheatsheet-layout-qwerty)
 (defvar meow-char-thing-table)
@@ -546,7 +547,7 @@ Ends the current recording if one is in progress; otherwise starts one."
    '("L" . (lambda () (interactive) (meow-line 1) (meow-reverse)))
    '("l" . me/motion-enter)
    '("j" . me/motion-up)
-   '("M" . meow-mark-symbol)
+   '("M" . me/motion-mark)   ; pod marks rows; else meow-mark-symbol
    '("v" . meow-search)
    '("V" . meow-visit)
    '("%" . meow-block)
