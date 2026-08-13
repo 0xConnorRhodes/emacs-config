@@ -16,11 +16,20 @@
 (declare-function meow-mark-symbol        "meow-command")
 (declare-function meow-pop-selection      "meow-command")
 (declare-function meow--cancel-selection  "meow-command")
+(declare-function meow--make-selection    "meow-command")
+(declare-function meow--select            "meow-command")
+(declare-function meow-line               "meow-command")
+(declare-function meow-next               "meow-command")
+(declare-function meow-prev               "meow-command")
+(declare-function meow-next-expand        "meow-command")
+(declare-function meow-prev-expand        "meow-command")
 (declare-function meow-next-word          "meow-command")
 (declare-function meow-back-word          "meow-command")
 (declare-function meow-next-symbol        "meow-command")
 (declare-function meow-back-symbol        "meow-command")
 (declare-function meow-end-of-thing       "meow-command")
+(declare-function meow--selection-type    "meow-util")
+(declare-function meow--maybe-highlight-num-positions "meow-visual")
 (declare-function meow-change             "meow-command")
 (declare-function meow-save               "meow-command")
 (declare-function meow-yank               "meow-command")
@@ -167,7 +176,8 @@ With no active region, toggle the character under point and advance (vim-style).
 ;;; top of meow — not part of the upstream package. They adapt ideas from
 ;;; https://github.com/meow-edit/meow/issues/506 and give the layout its
 ;;; value-add over vanilla meow: word/symbol expansion on a single key,
-;;; vim-style line yank, smart reverse, smart yank/pop, kmacro toggle, etc.
+;;; line-mark on `A' with up/down extending by whole lines, vim-style
+;;; line yank, smart reverse, smart yank/pop, kmacro toggle, etc.
 (require 'subr-x)                       ; string-trim-right
 
 (defun meow-word ()
@@ -186,6 +196,72 @@ to the whole symbol.  Replaces having separate `meow-mark-word' and
                         (bounds-of-thing-at-point 'symbol)))
         (meow-pop-selection))
       (meow-mark-word 1))))
+
+(defun meow-mark-line ()
+  "Select the current line as an expandable line selection.
+
+Analogous to `meow-word': the whole line is marked, then moving
+up/down (`meow-prev-dwim'/`meow-next-dwim' and their expand
+variants) extends or shrinks the selection by whole lines."
+  (interactive)
+  (meow-line 1))
+
+(defun meow-line-extend (n)
+  "Move N lines (negative = up), keeping a whole-line selection.
+The originally marked line stays anchored; moving back toward it
+shrinks, moving past it grows the selection the other way."
+  (interactive "p")
+  (unless (equal (meow--selection-type) '(expand . line))
+    (meow-line 1))
+  (let* ((anchor (mark t))
+         (anchor-bol (save-excursion
+                       (goto-char anchor)
+                       (line-beginning-position)))
+         (anchor-eol (save-excursion
+                       (goto-char anchor)
+                       (line-end-position))))
+    (forward-line n)
+    (let* ((going-down (>= (line-beginning-position) anchor-bol))
+           (new-mark (if going-down anchor-bol anchor-eol))
+           (new-point (if going-down (line-end-position)
+                        (line-beginning-position))))
+      (thread-first
+        (meow--make-selection '(expand . line) new-mark new-point)
+        (meow--select t))
+      (meow--maybe-highlight-num-positions
+       '(meow--backward-line-1 . meow--forward-line-1)))))
+
+(defun meow-next-dwim (arg)
+  "Move to the next line, or extend a line selection downward.
+When the current selection is an expandable line selection, keep
+whole lines selected.  Otherwise behaves as `meow-next'."
+  (interactive "P")
+  (if (equal (meow--selection-type) '(expand . line))
+      (meow-line-extend (prefix-numeric-value arg))
+    (meow-next arg)))
+
+(defun meow-prev-dwim (arg)
+  "Move to the previous line, or extend a line selection upward.
+When the current selection is an expandable line selection, keep
+whole lines selected.  Otherwise behaves as `meow-prev'."
+  (interactive "P")
+  (if (equal (meow--selection-type) '(expand . line))
+      (meow-line-extend (- (prefix-numeric-value arg)))
+    (meow-prev arg)))
+
+(defun meow-next-expand-dwim (arg)
+  "Like `meow-next-expand', but extend by lines when a line is selected."
+  (interactive "P")
+  (if (equal (meow--selection-type) '(expand . line))
+      (meow-line-extend (prefix-numeric-value arg))
+    (meow-next-expand arg)))
+
+(defun meow-prev-expand-dwim (arg)
+  "Like `meow-prev-expand', but extend by lines when a line is selected."
+  (interactive "P")
+  (if (equal (meow--selection-type) '(expand . line))
+      (meow-line-extend (- (prefix-numeric-value arg)))
+    (meow-prev-expand arg)))
 
 (defun meow-kill-line ()
   "Kill till the end of line, respecting `meow-use-clipboard'."
@@ -315,8 +391,8 @@ Ends the current recording if one is in progress; otherwise starts one."
     '("'" . meow-smart-reverse)
 
    ;; movement (inverted-T ijkl)
-   '("i" . meow-prev)
-   '("k" . meow-next)
+   '("i" . meow-prev-dwim)
+   '("k" . meow-next-dwim)
    '("j" . meow-left)
    '("l" . meow-right)
 
@@ -324,8 +400,8 @@ Ends the current recording if one is in progress; otherwise starts one."
    '("/" . meow-visit)
 
    ;; movement (expand variants)
-   '("I" . meow-prev-expand)
-   '("K" . meow-next-expand)
+   '("I" . meow-prev-expand-dwim)
+   '("K" . meow-next-expand-dwim)
    '("J" . meow-left-expand)
    '("L" . meow-right-expand)
 
@@ -337,6 +413,7 @@ Ends the current recording if one is in progress; otherwise starts one."
 
     ;; selection / grab
     '("a" . meow-word)
+    '("A" . meow-mark-line)
      '("f" . meow-line)
      '("F" . meow-goto-line)
     '("w" . meow-block)
