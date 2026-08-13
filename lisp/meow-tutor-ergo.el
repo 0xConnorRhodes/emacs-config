@@ -42,21 +42,21 @@
 =                    BASIC CURSOR MOVEMENT                       =
 ==================================================================
 
-  To move up, press \\[meow-prev]
-  To move down, press \\[meow-next]
+  To move up, press \\[meow-prev-dwim]
+  To move down, press \\[meow-next-dwim]
   To move left, press \\[meow-left]
   To move right, press \\[meow-right]
        ↑
-       \\[meow-prev]
+       \\[meow-prev-dwim]
    ← \\[meow-left]   \\[meow-right] →
-       \\[meow-next]
+       \\[meow-next-dwim]
        ↓
 
- You can move the cursor using the \\[meow-left], \\[meow-next], \\[meow-prev], \\[meow-right] keys, as shown
- above. Arrow keys also work, but it is faster to use the \\[meow-left]\\[meow-next]\\[meow-prev]\\[meow-right]
+ You can move the cursor using the \\[meow-left], \\[meow-next-dwim], \\[meow-prev-dwim], \\[meow-right] keys, as shown
+ above. Arrow keys also work, but it is faster to use the \\[meow-left]\\[meow-next-dwim]\\[meow-prev-dwim]\\[meow-right]
  keys as they are closer to the other keys you will be using.
- Try moving around to get a feel for \\[meow-left]\\[meow-next]\\[meow-prev]\\[meow-right].
- Once you're ready, hold \\[meow-next] to continue to the next lesson.
+ Try moving around to get a feel for \\[meow-left]\\[meow-next-dwim]\\[meow-prev-dwim]\\[meow-right].
+ Once you're ready, hold \\[meow-next-dwim] to continue to the next lesson.
 
  Meow provides modal editing which means you have different
  modes for inserting and editing text. The primary modes you will
@@ -65,7 +65,7 @@
  perform various actions with the text. This allows for more
  efficient editing. This tutor will teach you how you can make
  use of Meow's modal editing features. To begin, ensure your
- caps-lock key is not pressed and hold the \\[meow-next] key until you reach
+ caps-lock key is not pressed and hold the \\[meow-next-dwim] key until you reach
  the first lesson.
 
 ================================================================
@@ -144,7 +144,7 @@
 =                             RECAP                             =
 ================================================================
 
- + Use the \\[meow-left], \\[meow-next], \\[meow-prev], \\[meow-right] keys to move the cursor.
+ + Use the \\[meow-left], \\[meow-next-dwim], \\[meow-prev-dwim], \\[meow-right] keys to move the cursor.
 
  + Press \\[meow-delete] to delete the character under the cursor.
 
@@ -236,7 +236,12 @@ To understand the behavior better, do the following exercise:
 =                        SELECTING LINES                        =
 ================================================================
 
- Pressing \\[meow-line] will select the whole line. Pressing it again will
+ Pressing \\[meow-mark-line] selects the whole current line. From there,
+ moving up/down with \\[meow-prev-dwim]/\\[meow-next-dwim] grows or
+ shrinks the selection by whole lines — the line analogue of marking
+ a word with \\[meow-word] and extending it by moving.
+
+ Pressing \\[meow-line] also selects the whole line. Pressing it again will
  add the next line to the selection. Numbers can also be used
  to select multiple lines at once. Cursor position can be reversed with
  \\[meow-smart-reverse] to extend the selection in the other direction.
@@ -617,7 +622,8 @@ To understand the behavior better, do the following exercise:
   Movement        Selection / thing     Editing
   ---------       ------------------    -------------------
   i  meow-prev    a  meow-word          d  meow-kill
-  k  meow-next    s  meow-line          D  meow-kill-line
+  k  meow-next    A  meow-mark-line     D  meow-kill-line
+                  s  meow-line
   j  meow-left    S  meow-goto-line     f  meow-change
   l  meow-right   w  meow-block         F  meow-change-line
   u  meow-back-word  q  meow-join      t  meow-delete
