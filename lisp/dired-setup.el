@@ -10,6 +10,7 @@
 (declare-function meow-line  "meow-command")
 (declare-function meow-left  "meow-command")
 (declare-function meow-cancel-selection "meow-command")
+(declare-function meow-mark-symbol "meow-command")
 (declare-function dired-find-file     "dired")
 (declare-function dired-up-directory  "dired")
 (declare-function dired-noselect      "dired")
@@ -136,6 +137,26 @@ previous global `g' behavior is preserved outside registered modes."
   (interactive)
   (call-interactively
    (or (me/motion--lookup me/motion-revert-alist) #'meow-cancel-selection)))
+
+(defvar me/motion-mark-alist nil
+  "Alist mapping major-mode symbols to their motion-state `M' command.
+`M' is bound in `meow-motion-state-keymap' (keybinds.el) and dispatches
+through `me/motion-mark'; the command for the current mode (matched
+via `derived-mode-p') is called interactively.  Unregistered modes fall
+back to `meow-mark-symbol' (the previous global `M' binding).  Lets a
+motion-state mode reclaim `M' for multi-select — e.g. pod-mode marks
+library rows — without giving up `M' globally.
+Register an entry from the mode's own setup file, like
+`me/motion-enter-alist' (see pod.el).")
+
+(defun me/motion-mark ()
+  "Mark the entry under point — Meow motion-state `M'.
+Dispatches on `me/motion-mark-alist' (derived-mode match); falls back
+to `meow-mark-symbol' in unregistered motion-state modes, so the
+previous global `M' behavior is preserved outside registered modes."
+  (interactive)
+  (call-interactively
+   (or (me/motion--lookup me/motion-mark-alist) #'meow-mark-symbol)))
 
 ;;; --- return to Eshell on `q' ----------------------------------------------
 ;; When Dired is launched from an Eshell buffer (e.g. via the `d' alias ->
