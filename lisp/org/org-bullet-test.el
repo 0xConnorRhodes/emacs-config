@@ -119,16 +119,17 @@ point (e.g. ?\\s for `right after the bullet prefix')."
     (funcall run "h-above: blank under h2"    (me/bullet--h-above) "** head\n|"        "** head\n** ")
 
     ;; ===================== M-RET (dash below) ======================
-    ;; ALWAYS a `- ' dash, never a headline, never `+', never numbered,
-    ;; never a checkbox -- even on a list of another kind.  Indentation of
-    ;; the current line is copied so nested lists stay nested.
+    ;; Dash below: never a headline, never `+', never numbered.  On a
+    ;; checkbox item the new bullet MATCHES that kind (`- [ ] ', freshly
+    ;; unchecked); otherwise a plain `- '.  Indentation of the current
+    ;; line is copied so nested lists stay nested.
     (funcall run "d-below: h1 -> dash"        (me/bullet--d-below) "* head|"           "* head\n- ")
     (funcall run "d-below: h2 -> dash"        (me/bullet--d-below) "** head|"          "** head\n- ")
     (funcall run "d-below: dash item EOL"     (me/bullet--d-below) "- foo|"            "- foo\n- ")
     (funcall run "d-below: plus -> dash"      (me/bullet--d-below) "+ foo|"            "+ foo\n- ")
     (funcall run "d-below: numbered -> dash"  (me/bullet--d-below) "1. foo|"           "1. foo\n- ")
-    (funcall run "d-below: checkbox -> dash"  (me/bullet--d-below) "- [ ] foo|"        "- [ ] foo\n- ")
-    (funcall run "d-below: checkbox [X] -> dash" (me/bullet--d-below) "- [X] foo|"    "- [X] foo\n- ")
+    (funcall run "d-below: checkbox -> dash"  (me/bullet--d-below) "- [ ] foo|"        "- [ ] foo\n- [ ] ")
+    (funcall run "d-below: checkbox [X] -> dash" (me/bullet--d-below) "- [X] foo|"    "- [X] foo\n- [ ] ")
     (funcall run "d-below: indented dash"     (me/bullet--d-below) "  - bar|"          "  - bar\n  - ")
     (funcall run "d-below: prose under h2"    (me/bullet--d-below) "** head\nbody|"    "** head\nbody\n- ")
     (funcall run "d-below: prose top-of-file" (me/bullet--d-below) "just text|"        "just text\n- ")
@@ -146,6 +147,22 @@ point (e.g. ?\\s for `right after the bullet prefix')."
     (funcall run "RET: continue dash item"    (me/bullet--ret)   "- foo|"              "- foo\n- ")
     (funcall run "RET: heading just newline"  (me/bullet--ret)   "** head|"            "** head\n")
     (funcall run "RET: empty item exit top"   (me/bullet--ret)   "- |"                 "")
+    ;; Empty item at the outermost level: strip the bullet, KEEP the line
+    ;; (a blank separator).  Deleting through the newline would pull the
+    ;; following line up.
+    (funcall run "RET: empty item keeps below" (me/bullet--ret)  "- foo\n- |\nbar"     "- foo\n\nbar")
+    (funcall run "RET: empty checkbox keeps below" (me/bullet--ret)
+             "- [ ] foo\n- [ ] |\nbar" "- [ ] foo\n\nbar")
+    (funcall run "RET: empty checkbox keeps next item" (me/bullet--ret)
+             "- [ ] foo\n- [ ] |\n- [ ] next" "- [ ] foo\n\n- [ ] next")
+    ;; Two RETs on a checkbox item: first continues the list, second
+    ;; exits it by turning the empty continuation into a blank line.
+    (funcall run "RET: checkbox twice -> blank below"
+             (lambda () (org-return) (org-return))
+             "- [ ] foo|\nbar" "- [ ] foo\n\nbar")
+    (funcall run "RET: checkbox twice last line"
+             (lambda () (org-return) (org-return))
+             "- [ ] foo|" "- [ ] foo\n")
     ;; Cursor at/before the bullet: plain RET just splits the line there
     ;; (pushes the item down) -- it does NOT continue the list.
     (funcall run "RET: BOL before bullet"     (me/bullet--ret)   "|- foo"              "\n- foo")
