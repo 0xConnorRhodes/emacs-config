@@ -274,8 +274,8 @@ trouble — refuse to create it here."
 
 ;;; --- bullet continuation ------------------------------------------------
 ;; Plain RET on a plain-list item continues the bullet (matching its kind);
-;; RET on an empty item outdents it (or deletes the bullet at the top level)
-;; so a list can be exited.  Meow's `D' (`meow-open-below') inserts a matching
+;; RET on an empty item outdents it (or strips the bullet at the top level,
+;; leaving a blank line) so a list can be exited.  Meow's `D' (`meow-open-below') inserts a matching
 ;; item below without splitting the current line.  Plain RET and `D' thus
 ;; CONTINUE whatever bullet kind the current item already has (`-', `+',
 ;; numbered, checkbox) via `me/org--insert-matching-item-below'.
@@ -479,7 +479,7 @@ Bound to `S-<return>' (Shift-Return).  On a list item, move to end of line
 and insert a new line indented to align with the item's body -- the column
 right after the bullet and checkbox (`- ' / `- [ ] ' / a numbered bullet) --
 so the new line belongs to the SAME item rather than continuing the list
-with a fresh bullet.  This is the 'add more content to THIS item' return:
+with a fresh bullet.  This is the `add more content to THIS item' return:
 plain RET starts a new item, `S-RET' instead appends to the current one.
 The current line is never split.  Off a list item it behaves like a normal
 return (delegating to `org-return')."
@@ -501,8 +501,8 @@ prefix arg (`current-prefix-arg'), off a list item, outside org mode,
 or with point at/before the bullet (i.e. to the LEFT of the bullet),
 fall back to default `org-return' behaviour -- the item line is split
 at point and pushed down, no new bullet is added.  The list is only
-continued (matching kind; an empty item at EOL exits the list) when
-point is to the RIGHT of the bullet."
+continued (matching kind; an empty item at EOL exits the list, leaving
+a blank line) when point is to the RIGHT of the bullet."
   (if (or current-prefix-arg
           (not (derived-mode-p 'org-mode))
           (not (save-excursion (org-at-item-p))))
@@ -515,12 +515,15 @@ point is to the RIGHT of the bullet."
        ((<= (point) bullet-start)
         (apply orig args))
        ;; Empty item at end of line: exit the list.  Outdent one level,
-       ;; or delete the bullet if already at the outermost level.
+       ;; or strip the bullet (leaving a blank line) if already at the
+       ;; outermost level.  Delete only the item text, not the newline
+       ;; -- otherwise the following line is pulled up and any content
+       ;; below the list disappears from its own line.
        ((and (eolp) after-bullet (= after-bullet (line-end-position)))
         (condition-case nil
             (org-outdent-item)
           (error (delete-region (line-beginning-position)
-                                (line-beginning-position 2)))))
+                                (line-end-position)))))
        ;; Otherwise insert a matching item below, without splitting.
        (t (me/org--insert-matching-item-below))))))
 
