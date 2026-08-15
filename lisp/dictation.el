@@ -101,6 +101,13 @@ number of jobs may be transcribing concurrently.")
 (defvar me/dictation--status nil
   "Current dictation status string shown in the mode line, or nil.")
 
+;; Mode-line icons are Nerd Font PUA glyphs from GeistMono Nerd Font (the
+;; frame font).  Unicode emoji (🎙 U+1F399, ✨ U+2728) are *not* in that
+;; font, and emacs-app's NS port on traveller has no Apple Color Emoji
+;; fallback — missing glyphs render as a hex tofu box ("01F399").
+(defconst me/dictation--status-recording "\uf130")    ; nf-fa-microphone
+(defconst me/dictation--status-transcribing "\U000f1545") ; nf-md-shimmer
+
 ;; Show the status in the global mode line.  Guard against duplicates so the
 ;; config can be reloaded without piling up entries.
 (unless (memq 'me/dictation--status global-mode-string)
@@ -317,7 +324,7 @@ Run `rebuild' on traveller to fetch it, then retry"))
                       me/dictation--jobs)
                 me/dictation--seq (1+ me/dictation--seq)
                 me/dictation--recording id)
-          (me/dictation--set-status "🎙")
+          (me/dictation--set-status me/dictation--status-recording)
           (message "dictation: recording… press %s to stop"
                    (key-description
                     (car (where-is-internal #'me/dictation-toggle)))))))))
@@ -331,7 +338,7 @@ Run `rebuild' on traveller to fetch it, then retry"))
       ;; Creating the flag file ends python's recording loop; the process then
       ;; transcribes and exits, firing `me/dictation--sentinel'.
       (with-temp-file (plist-get (cdr job) :flag))
-      (me/dictation--set-status "✨")
+      (me/dictation--set-status me/dictation--status-transcribing)
       (message "dictation: transcribing…"))))
 
 (defun me/dictation--sentinel (process id)
