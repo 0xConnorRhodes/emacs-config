@@ -37,6 +37,8 @@
 (defvar ghostel-mode-map)
 (defvar ghostel-keymap-exceptions)
 (defvar ghostel-ignore-cursor-change)
+(defvar ghostel-macos-login-shell)
+(defvar ghostel-shell)
 (defvar meow-insert-enter-hook)
 (defvar meow-insert-exit-hook)
 (defvar meow-mode-state-list)
@@ -52,10 +54,18 @@ Always creates a new shell (never reuses an existing ghostel buffer),
 so each call — including from a freshly split window — gives an
 independent terminal.  Passes the non-numeric prefix arg through to
 `ghostel', which is what forces a brand-new buffer.  The shell starts
-in `~/code/example'; `default-directory' is forced local so it cannot
-inherit a remote (TRAMP) dir from the selected buffer."
+in `~/code/example'.
+
+`default-directory' is forced local so a TRAMP dir cannot leak in.
+On macOS, `ghostel-macos-login-shell' is let-bound to nil: `/usr/bin/login
+-flp' always cds to $HOME and would undo that cwd.  `ghostel-shell' is
+`$SHELL -l' so we still get a login shell (zprofile/bash_profile)
+without going through login(1).  See
+`learnings/ghostel-macos-login-resets-cwd.md'."
   (interactive)
-  (let ((default-directory (expand-file-name "~/code/example/")))
+  (let* ((default-directory (expand-file-name "~/code/example/"))
+         (ghostel-macos-login-shell nil)
+         (ghostel-shell (list (or (getenv "SHELL") "/bin/bash") "-l")))
     (ghostel '(4))))
 
 (defun me/eshell ()
