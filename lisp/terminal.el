@@ -98,9 +98,17 @@ object); callers that need the buffer can use it."
 
 (defun me/ghostel-mainframe ()
   "Open a fresh Ghostel terminal buffer connected to the mainframe.
-Runs an eternal terminal connection via `et -p 00000 m`."
+Runs Eternal Terminal (`et -p 00000 m`) and lands in `~/code/example`.
+
+`et -c' types the command into the remote shell as if entered at
+the prompt; `-e' (`--noexit') keeps the session open afterwards
+instead of appending `; exit' (the default for `-c')."
   (interactive)
-  (me/ghostel-local-exec "*mainframe*" "et" '("-p" "00000" "m")))
+  (me/ghostel-local-exec "*mainframe*" "et"
+                         '("-p" "00000"
+                           "-c" "cd ~/code/example"
+                           "-e"
+                           "m")))
 
 (defun me/ghostel-claude-notes ()
   "Open a fresh Ghostel buffer running Claude Code in the $NOTES_DIR vault.
@@ -198,7 +206,7 @@ Modeled on the meow--setup-eat-eshell shim in meow-shims.el."
 ;;   SPC d p — vplay video library browser (native Emacs list; see vplay.el)
 ;;   SPC d b — abook audiobook library browser (native Emacs list; abook.el)
 ;;   SPC d c — pod podcast library browser (native Emacs list; pod.el)
-;;   SPC d m — fresh Ghostel terminal connected to the mainframe (et -p 00000 m)
+;;   SPC d m — fresh Ghostel ET session to mainframe, cwd ~/code/example
 ;;   SPC d e — queue a devsession (CouchDB + prompt buffer)
 ;;   SPC d j — attach to a running devsession (Ghostel + dtach)
 ;; TUI apps launched from Eshell are still routed to Ghostel via
