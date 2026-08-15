@@ -51,11 +51,11 @@
 Always creates a new shell (never reuses an existing ghostel buffer),
 so each call — including from a freshly split window — gives an
 independent terminal.  Passes the non-numeric prefix arg through to
-`ghostel', which is what forces a brand-new buffer.  `default-directory'
-is forced local so the shell always starts on this machine even when
-the active buffer is remote (TRAMP)."
+`ghostel', which is what forces a brand-new buffer.  The shell starts
+in `~/code/example'; `default-directory' is forced local so it cannot
+inherit a remote (TRAMP) dir from the selected buffer."
   (interactive)
-  (let ((default-directory (expand-file-name "~/")))
+  (let ((default-directory (expand-file-name "~/code/example/")))
     (ghostel '(4))))
 
 (defun me/eshell ()
@@ -202,7 +202,7 @@ Modeled on the meow--setup-eat-eshell shim in meow-shims.el."
 ;; SPC d is the terminal/shell dispatcher prefix (available from any
 ;; meow state):
 ;;   SPC d d — fresh Eshell (each call starts a new session)
-;;   SPC d g — fresh Ghostel terminal (plain shell)
+;;   SPC d g — fresh local Ghostel terminal, cwd ~/code/example
 ;;   SPC d p — vplay video library browser (native Emacs list; see vplay.el)
 ;;   SPC d b — abook audiobook library browser (native Emacs list; abook.el)
 ;;   SPC d c — pod podcast library browser (native Emacs list; pod.el)
