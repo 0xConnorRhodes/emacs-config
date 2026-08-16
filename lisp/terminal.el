@@ -159,6 +159,143 @@ Modeled on the meow--setup-eat-eshell shim in meow-shims.el."
 (with-eval-after-load 'meow
   (add-to-list 'meow-mode-state-list '(ghostel-mode . insert)))
 
+;;; --- remember sudo passwords across Emacs restarts -----------------------
+;; Ghostel detects sudo/ssh/gpg password prompts (PTY echo-off + a regex)
+;; and runs `ghostel-password-prompt-functions' instead of letting you type
+;; into the PTY.  The default source is `read-passwd' every time.  Prepend a
+;; source that looks up a previously-saved sudo password in `~/.authinfo'
+;; (mode 0600, not in the repo) and, on a miss, prompts once then writes
+;; the entry.  Survives reboot because the file is on disk; macOS Keychain
+;; create is a stub in Emacs so authinfo is the persistent store that
+;; Emacs can both read and write.  See
+;; `learnings/ghostel-sudo-password-auth-source.md'.
+(require 'auth-source)
+
+(defgroup me/terminal nil
+  "Personal terminal / ghostel settings."
+  :group 'tools)
+
+(defcustom me/ghostel-sudo-authinfo-file
+  (expand-file-name "~/.authinfo")
+  "Netrc file that stores the remembered sudo password.
+Looked up and written by `me/ghostel-sudo-password-source'.  Kept out of
+the forge repo; created with mode 0600 on first save."
+  :type 'file
+  :group 'me/terminal)
+
+(defcustom me/ghostel-sudo-retry-seconds 8.0
+  "Window during which a just-submitted sudo password is not retried.
+A wrong cached password makes sudo reprint the prompt; without this
+guard the hook would keep sending the same secret.  A later, unrelated
+sudo (minutes later) looks the password up again."
+  :type 'number
+  :group 'me/terminal)
+
+(defvar-local me/ghostel--sudo-cache-tried-at nil
+  "`float-time' of the last sudo-password cache attempt in this buffer.")
+
+(defun me/ghostel--sudo-auth-host ()
+  "Return the auth-source :host for a sudo password in this buffer.
+Local shells use the stable token `localhost' (macOS `system-name' can
+gain/lose `.local').  A TRAMP-spawned ghostel uses the remote host."
+  (or (file-remote-p default-directory 'host) "localhost"))
+
+(defun me/ghostel--sudo-auth-user (row)
+  "Return the sudo username implied by ROW, or the current login name.
+Linux sudo prints `[sudo] password for USER:'; macOS prints `Password:'
+and the user has to come from the login name / TRAMP user."
+  (or (and row
+           (string-match "\\[sudo\\] .+ for \\([^:]+\\):" row)
+           (match-string 1 row))
+      (file-remote-p default-directory 'user)
+      (user-login-name)))
+
+(defun me/ghostel--recent-output-has-sudo-p ()
+  "Return non-nil if the last ~40 lines of this buffer mention sudo.
+macOS sudo's prompt is just `Password:', so the command line above
+(`sudo brew ...') is what identifies the prompt as sudo rather than
+ssh/gpg."
+  (save-excursion
+    (let* ((end (point-max))
+           (start (progn (goto-char end)
+                         (forward-line -40)
+                         (point))))
+      (string-match-p "\\bsudo\\b"
+                      (buffer-substring-no-properties start end)))))
+
+(defun me/ghostel--sudo-prompt-p (row)
+  "Return non-nil if ROW (and nearby buffer text) looks like a sudo prompt.
+Does not treat generic ssh/gpg password prompts as sudo, so we never
+auto-submit the login password to some other program."
+  (or (and row (string-match-p "\\[sudo\\]\\|sudo:.*password" row))
+      (me/ghostel--recent-output-has-sudo-p)))
+
+(defun me/ghostel--netrc-quote (s)
+  "Quote S for a netrc password field when it contains spaces or `#\"'."
+  (if (string-match-p "[ \t\"#]" s)
+      (concat "\"" (replace-regexp-in-string "[\"\\]" "\\\\\\&" s) "\"")
+    s))
+
+(defun me/ghostel--sudo-password-lookup (row)
+  "Return the saved sudo password for this buffer, or nil."
+  (let ((auth-sources (cons me/ghostel-sudo-authinfo-file auth-sources)))
+    (auth-source-pick-first-password
+     :host (me/ghostel--sudo-auth-host)
+     :user (me/ghostel--sudo-auth-user row)
+     :port "sudo")))
+
+(defun me/ghostel--sudo-password-save (row password)
+  "Write PASSWORD as the sudo secret for this buffer's host/user.
+Replaces any existing `port sudo' line for that host/user so a typed
+correction overwrites a stale cache.  `auth-source-search :delete' does
+not persist on the netrc backend, so this rewrites the file."
+  (let* ((host (me/ghostel--sudo-auth-host))
+         (user (me/ghostel--sudo-auth-user row))
+         (file me/ghostel-sudo-authinfo-file)
+         (pat (format "^machine %s login %s port sudo .*\n?"
+                      (regexp-quote host) (regexp-quote user)))
+         (line (format "machine %s login %s port sudo password %s\n"
+                       host user (me/ghostel--netrc-quote password))))
+    (with-temp-buffer
+      (when (file-exists-p file)
+        (insert-file-contents file))
+      (goto-char (point-min))
+      (while (re-search-forward pat nil t)
+        (replace-match ""))
+      (goto-char (point-max))
+      (unless (or (bobp) (eq (char-before) ?\n))
+        (insert "\n"))
+      (insert line)
+      (let ((make-backup-files nil))
+        (write-region (point-min) (point-max) file nil 'silent))
+      (set-file-modes file #o600))
+    (auth-source-forget-all-cached)))
+
+(defun me/ghostel--sudo-password-cached (row)
+  "Return a saved sudo password unless one was just tried in this buffer."
+  (let ((now (float-time)))
+    (unless (and me/ghostel--sudo-cache-tried-at
+                 (< (- now me/ghostel--sudo-cache-tried-at)
+                    me/ghostel-sudo-retry-seconds))
+      (setq me/ghostel--sudo-cache-tried-at now)
+      (me/ghostel--sudo-password-lookup row))))
+
+(defun me/ghostel--sudo-password-read-and-store (row)
+  "Prompt for a sudo password and remember it for later sessions."
+  (let ((pw (read-passwd (concat (or row "Password:") " "))))
+    (setq me/ghostel--sudo-cache-tried-at (float-time))
+    (when (and pw (not (string-empty-p pw)))
+      (me/ghostel--sudo-password-save row pw)
+      pw)))
+
+(defun me/ghostel-sudo-password-source (row)
+  "Ghostel password source that remembers the local sudo password.
+ROW is the cursor-row text (may be nil).  Returns the password or nil
+so other sources (ssh, gpg, the default `read-passwd') still run."
+  (when (me/ghostel--sudo-prompt-p row)
+    (or (me/ghostel--sudo-password-cached row)
+        (me/ghostel--sudo-password-read-and-store row))))
+
 (use-package ghostel
   :ensure t                              ; on MELPA; native module auto-downloads
   :commands (ghostel ghostel-exec)        ; autoload on first use (light startup)
@@ -199,7 +336,11 @@ Modeled on the meow--setup-eat-eshell shim in meow-shims.el."
   ;; do this, but add-to-list does not).
   (add-to-list 'ghostel-keymap-exceptions "S-<escape>")
   (ghostel--rebuild-semi-char-keymap)
-  (define-key ghostel-mode-map (kbd "S-<escape>") #'me/ghostel-send-escape))
+  (define-key ghostel-mode-map (kbd "S-<escape>") #'me/ghostel-send-escape)
+  ;; Prepend so a cached sudo password wins; nil falls through to
+  ;; `ghostel--default-password-source' for ssh/gpg/etc.
+  (add-hook 'ghostel-password-prompt-functions
+            #'me/ghostel-sudo-password-source))
 
 ;;; --- make eshell the default terminal ------------------------------------
 ;; `ansi-term' / `term' both prompt for a program by default; Eshell is
