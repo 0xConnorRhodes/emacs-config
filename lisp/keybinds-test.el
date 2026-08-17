@@ -97,6 +97,45 @@
      (should-not (meow-line-selection-p))
      (should (> (point) start)))))
 
+(ert-deftest keybinds-prev-expand-dwim-cancels-line-selection ()
+  "Capital I drops a line selection and moves up."
+  (keybinds-test-with-lines
+   (keybinds-test--select-lines 'expand 3)
+   (let ((start (point)))
+     (meow-prev-expand-dwim 1)
+     (should-not (use-region-p))
+     (should-not (meow-line-selection-p))
+     (should (< (point) start)))))
+
+(ert-deftest keybinds-left-expand-dwim-cancels-line-selection ()
+  "Capital J drops a line selection and moves left."
+  (keybinds-test-with-lines
+   (keybinds-test--select-lines 'expand 3)
+   (let ((start (point)))
+     (meow-left-expand-dwim)
+     (should-not (use-region-p))
+     (should-not (meow-line-selection-p))
+     (should (< (point) start)))))
+
+(ert-deftest keybinds-prev-dwim-stays-sticky ()
+  "Lowercase i still grows/shrinks a line selection."
+  (keybinds-test-with-lines
+   (keybinds-test--select-lines 'expand 3)
+   (meow-prev-dwim 1)
+   (should (use-region-p))
+   (should (meow-line-selection-p))
+   (should (= 2 (keybinds-test--line-count (region-beginning) (region-end))))))
+
+(ert-deftest keybinds-left-still-cancels-line-selection ()
+  "Lowercase j still cancels a line selection (unchanged meow-left)."
+  (keybinds-test-with-lines
+   (keybinds-test--select-lines 'expand 3)
+   (let ((start (point)))
+     (meow-left)
+     (should-not (use-region-p))
+     (should-not (meow-line-selection-p))
+     (should (< (point) start)))))
+
 (ert-deftest keybinds-line-extend-promotes-select-to-expand ()
   "Extending a select.line region re-marks it expandable, without resetting to one line."
   (keybinds-test-with-lines
