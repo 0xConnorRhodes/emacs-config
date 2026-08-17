@@ -109,44 +109,103 @@
 ;; `package-refresh-contents' is guarded by the `unless
 ;; package-archive-contents' check, so a reload won't trigger a network
 ;; fetch.
+;;
+;; `defcustom' is the other trap. Its default initializer
+;; (`custom-initialize-reset') writes the already-bound value back, so a
+;; changed default (e.g. adding an entry to `me-devsession-dirs') stays
+;; invisible until restart. After each module `load-file' we re-apply that
+;; file's `defcustom' standard values unless Customize /
+;; `customize-set-variable' already owns the symbol (`user-options.el' is
+;; loaded after every module so those overrides still win).
+(defvar me/init-has-loaded nil
+  "Non-nil after init.el has been evaluated once in this Emacs session.
+`me/reload-config' load-files init.el; on that second-and-later evaluation
+the `require's are no-ops, so we force-load the modules listed below.")
+
+(defconst me/reload-config-modules
+  '(("files-setup" . "lisp/")
+    ("windows-setup" . "lisp/")
+    ("frame-setup" . "lisp/")
+    ("org-setup" . "lisp/org/")
+    ("dired-setup" . "lisp/")
+    ("ibuffer-setup" . "lisp/")
+    ("tramp-setup" . "lisp/")
+    ("magit-setup" . "lisp/")
+    ("markdown-setup" . "lisp/")
+    ("nix-setup" . "lisp/")
+    ("keybinds" . "lisp/")
+    ("sessions-setup" . "lisp/")
+    ("meow-tutor-ergo" . "lisp/")
+    ("terminal" . "lisp/")
+    ("vplay" . "lisp/")
+    ("abook" . "lisp/")
+    ("bongo-config" . "lisp/")
+    ("devsession" . "lisp/")
+    ("agent-messenger" . "lisp/")
+    ("chat-with-file" . "lisp/")
+    ("eshell-conf" . "lisp/")
+    ("enlight-config" . "lisp/")
+    ("dictation" . "lisp/")
+    ("locked-mode" . "lisp/")
+    ("s2-storage" . "lisp/")
+    ("browsel-setup" . "lisp/")
+    ;; browsel-setup does (require 'browsel-common), which is a no-op once
+    ;; the feature is in `features' — so the defconst/defun updates never
+    ;; land on reload. Force load-file the personal backends directly.
+    ("browsel-common" . "lisp/browsel/")
+    ("browsel-gemini" . "lisp/browsel/"))
+  "Alist of (FEATURE . DIR) under `user-emacs-directory' to force-load on reload.")
+
+(defun me/reload--file-defcustoms (file)
+  "Return symbols defined by top-level `defcustom' forms in FILE."
+  (with-temp-buffer
+    (insert-file-contents file)
+    (goto-char (point-min))
+    (let (syms form)
+      (condition-case nil
+          (while t
+            (setq form (read (current-buffer)))
+            (when (eq (car-safe form) 'defcustom)
+              (let ((sym (nth 1 form)))
+                (when (symbolp sym)
+                  (push sym syms)))))
+        (end-of-file nil))
+      (nreverse syms))))
+
+(defun me/reload--reset-file-defcustoms (file)
+  "Re-apply FILE's `defcustom' defaults that the user has not customized.
+Skip symbols with a `saved-value' (Customize) or `customized-value'
+(`customize-set-variable' / `user-options.el') so those overrides and any
+runtime `customize-set-variable' keep winning. See `me/reload-config'."
+  (dolist (sym (me/reload--file-defcustoms file))
+    (when (and (custom-variable-p sym)
+               (get sym 'standard-value)
+               (not (get sym 'saved-value))
+               (not (get sym 'customized-value)))
+      (ignore-errors (custom-reevaluate-setting sym)))))
+
+(defun me/reload--modules ()
+  "Load-file every forge emacs module, resetting un-customized `defcustom's."
+  (dolist (file me/reload-config-modules)
+    (let ((path (expand-file-name (concat (cdr file) (car file) ".el")
+                                 user-emacs-directory)))
+      (load-file path)
+      (me/reload--reset-file-defcustoms path))
+    ;; user-options.el lives at the config root (not lisp/).
+    (load-file (expand-file-name "user-options.el" user-emacs-directory))))
+
 (defun me/reload-config ()
   "Reload init.el and the forge emacs config modules from lisp/."
   (interactive)
   (load-file (expand-file-name "init.el" user-emacs-directory))
-  (dolist (file '(("files-setup" . "lisp/")
-                  ("windows-setup" . "lisp/")
-                  ("frame-setup" . "lisp/")
-                  ("org-setup" . "lisp/org/")
-                   ("dired-setup" . "lisp/")
-                   ("ibuffer-setup" . "lisp/")
-                    ("tramp-setup" . "lisp/")
-                    ("magit-setup" . "lisp/")
-                    ("markdown-setup" . "lisp/")
-                    ("nix-setup" . "lisp/")
-                   ("keybinds" . "lisp/")
-                   ("sessions-setup" . "lisp/")
-                   ("meow-tutor-ergo" . "lisp/")
-                    ("terminal" . "lisp/")
-                     ("vplay" . "lisp/")
-                     ("abook" . "lisp/")
-                     ("bongo-config" . "lisp/")
-                     ("devsession" . "lisp/")
-                     ("agent-messenger" . "lisp/")
-                     ("chat-with-file" . "lisp/")
-                     ("eshell-conf" . "lisp/")
-                     ("enlight-config" . "lisp/")
-                     ("dictation" . "lisp/")
-                     ("locked-mode" . "lisp/")
-                     ("s2-storage" . "lisp/")
-                     ("browsel-setup" . "lisp/")
-                     ;; browsel-setup does (require 'browsel-common), which is
-                     ;; a no-op once the feature is in `features' — so the
-                     ;; defconst/defun updates never land on reload.  Force
-                     ;; load-file the personal backends directly.
-                     ("browsel-common" . "lisp/browsel/")
-                     ("browsel-gemini" . "lisp/browsel/")))
-    (load-file (expand-file-name (concat (cdr file) (car file) ".el")
-                                 user-emacs-directory))
-    ;; user-options.el lives at the config root (not lisp/).
-    (load-file (expand-file-name "user-options.el" user-emacs-directory)))
   (message "Forge config reloaded."))
+
+;; Interactive reload load-files this file in an already-running session
+;; (`after-init-time' is set; batch init tests are `noninteractive'). The
+;; `require's above are then no-ops, so force-load the modules. First
+;; startup just records that init has run.
+(if (or me/init-has-loaded (and after-init-time (not noninteractive)))
+    (progn
+      (setq me/init-has-loaded t)
+      (me/reload--modules))
+  (setq me/init-has-loaded t))
