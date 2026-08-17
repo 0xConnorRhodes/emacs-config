@@ -23,8 +23,6 @@
 (declare-function meow-prev               "meow-command")
 (declare-function meow-next-expand        "meow-command")
 (declare-function meow-prev-expand        "meow-command")
-(declare-function meow-left               "meow-command")
-(declare-function meow-left-expand        "meow-command")
 (declare-function meow-next-word          "meow-command")
 (declare-function meow-back-word          "meow-command")
 (declare-function meow-next-symbol        "meow-command")
@@ -263,10 +261,13 @@ keep whole lines selected.  Otherwise behaves as `meow-prev'."
     (meow-prev arg)))
 
 (defun meow-next-expand-dwim (arg)
-  "Like `meow-next-expand', but extend by lines when a line is selected."
+  "Like `meow-next-expand', unless a line is selected.
+
+Lowercase `k' (`meow-next-dwim') keeps a line selection sticky.
+This command cancels that selection and moves down."
   (interactive "P")
   (if (meow-line-selection-p)
-      (meow-line-extend (prefix-numeric-value arg))
+      (meow-next arg)
     (meow-next-expand arg)))
 
 (defun meow-prev-expand-dwim (arg)
@@ -278,17 +279,6 @@ This command cancels that selection and moves up."
   (if (meow-line-selection-p)
       (meow-prev arg)
     (meow-prev-expand arg)))
-
-(defun meow-left-expand-dwim ()
-  "Like `meow-left-expand', unless a line is selected.
-
-Lowercase `j' (`meow-left') is unchanged.  With a line selection,
-this cancels it and moves left instead of converting to a char
-expansion."
-  (interactive)
-  (if (meow-line-selection-p)
-      (meow-left)
-    (meow-left-expand)))
 
 (defun meow-kill-line ()
   "Kill till the end of line, respecting `meow-use-clipboard'."
@@ -429,7 +419,7 @@ Ends the current recording if one is in progress; otherwise starts one."
    ;; movement (expand variants)
    '("I" . meow-prev-expand-dwim)
    '("K" . meow-next-expand-dwim)
-   '("J" . meow-left-expand-dwim)
+   '("J" . meow-left-expand)
    '("L" . meow-right-expand)
 
    ;; word/symbol motion
