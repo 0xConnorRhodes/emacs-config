@@ -207,12 +207,22 @@ variants) extends or shrinks the selection by whole lines."
   (interactive)
   (meow-line 1))
 
+(defun meow-line-selection-p ()
+  "Return non-nil if the current meow selection is line-wise.
+
+True for both `(expand . line)' (from `meow-line' / `meow-mark-line')
+and `(select . line)'.  The number hints after those commands run
+`meow-expand', which uses `meow-expand-selection-type' (default
+`select') and so drops the expandable type.  `i'/`k' still treat
+that as the same sticky line mark as `A'."
+  (eq (cdr-safe (meow--selection-type)) 'line))
+
 (defun meow-line-extend (n)
   "Move N lines (negative = up), keeping a whole-line selection.
 The originally marked line stays anchored; moving back toward it
 shrinks, moving past it grows the selection the other way."
   (interactive "p")
-  (unless (equal (meow--selection-type) '(expand . line))
+  (unless (meow-line-selection-p)
     (meow-line 1))
   (let* ((anchor (mark t))
          (anchor-bol (save-excursion
@@ -234,33 +244,33 @@ shrinks, moving past it grows the selection the other way."
 
 (defun meow-next-dwim (arg)
   "Move to the next line, or extend a line selection downward.
-When the current selection is an expandable line selection, keep
-whole lines selected.  Otherwise behaves as `meow-next'."
+When the current selection is line-wise (`meow-line-selection-p'),
+keep whole lines selected.  Otherwise behaves as `meow-next'."
   (interactive "P")
-  (if (equal (meow--selection-type) '(expand . line))
+  (if (meow-line-selection-p)
       (meow-line-extend (prefix-numeric-value arg))
     (meow-next arg)))
 
 (defun meow-prev-dwim (arg)
   "Move to the previous line, or extend a line selection upward.
-When the current selection is an expandable line selection, keep
-whole lines selected.  Otherwise behaves as `meow-prev'."
+When the current selection is line-wise (`meow-line-selection-p'),
+keep whole lines selected.  Otherwise behaves as `meow-prev'."
   (interactive "P")
-  (if (equal (meow--selection-type) '(expand . line))
+  (if (meow-line-selection-p)
       (meow-line-extend (- (prefix-numeric-value arg)))
     (meow-prev arg)))
 
 (defun meow-next-expand-dwim (arg)
   "Like `meow-next-expand', but extend by lines when a line is selected."
   (interactive "P")
-  (if (equal (meow--selection-type) '(expand . line))
+  (if (meow-line-selection-p)
       (meow-line-extend (prefix-numeric-value arg))
     (meow-next-expand arg)))
 
 (defun meow-prev-expand-dwim (arg)
   "Like `meow-prev-expand', but extend by lines when a line is selected."
   (interactive "P")
-  (if (equal (meow--selection-type) '(expand . line))
+  (if (meow-line-selection-p)
       (meow-line-extend (- (prefix-numeric-value arg)))
     (meow-prev-expand arg)))
 
