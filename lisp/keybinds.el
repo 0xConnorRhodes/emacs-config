@@ -148,8 +148,8 @@ is in `me/cycle-skip-buffer-names' is passed over."
 (global-set-key (kbd "s-c") #'kill-ring-save)
 (global-set-key (kbd "s-x") #'kill-region)
 (global-set-key (kbd "s-v") #'yank)
-;; Cmd+Shift+V = paste the clipboard IMAGE to S2, inserting an org link
-;; (see s2-storage.el). Also installed into each meow state keymap below.
+;; Cmd+Shift+V = paste a clipboard FILE or image to S2, inserting an org
+;; link (see s2-storage.el). Also installed into each meow state keymap below.
 (global-set-key (kbd "s-V") #'me/s2-insert-clipboard-image)
 
 (defun me/toggle-case-region (beg end)
@@ -601,10 +601,10 @@ Ends the current recording if one is in progress; otherwise starts one."
       (define-key map (kbd "s-c") #'kill-ring-save)
       (define-key map (kbd "s-x") #'kill-region)
       (define-key map (kbd "s-v") #'yank)
-      ;; Cmd+Shift+V = paste the clipboard IMAGE to S2 and insert an org
-      ;; link (me/s2-insert-clipboard-image, s2-storage.el). Image variant of the
-      ;; Cmd+v yank above; installed into every state map for the same
-      ;; suppress-keymap reason.
+      ;; Cmd+Shift+V = paste a clipboard FILE or image to S2 and insert an
+      ;; org link (me/s2-insert-clipboard-image, s2-storage.el). File/image
+      ;; variant of the Cmd+v yank above; installed into every state map
+      ;; for the same suppress-keymap reason.
       (define-key map (kbd "s-V") #'me/s2-insert-clipboard-image))
     ;; Globe-f (H-f): same swallowing issue as Cmd+c/x/v above.
     (when (eq system-type 'darwin)
