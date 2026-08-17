@@ -246,7 +246,8 @@ To understand the behavior better, do the following exercise:
  to select multiple lines at once. After that, moving up/down with
  \\[meow-prev-dwim]/\\[meow-next-dwim] still grows or shrinks the
  selection by whole lines — the same sticky region as after
- \\[meow-mark-line]. Cursor position can be reversed with
+ \\[meow-mark-line]. Capital \\[meow-prev-expand-dwim]/\\[meow-left-expand-dwim]
+ drop the selection and just move. Cursor position can be reversed with
  \\[meow-smart-reverse] to extend the selection in the other direction.
 
  1. Move the cursor to the second line below marked -->.
