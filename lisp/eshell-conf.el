@@ -126,17 +126,23 @@ the teed summary lands in the eshell buffer above the prompt."
     (setq-local ghostel-kill-buffer-on-exit nil))
   (when (buffer-live-p eshell-buf)
     (let ((tail (my/android-release--log-tail)))
-      (when tail
-        (with-current-buffer eshell-buf
-          ;; `eshell-last-output-start' is the start of the current prompt
-          ;; (the prompt itself is inserted through eshell's output filter,
-          ;; which sets the marker); inserting there puts the summary above
-          ;; the prompt so it reads like ordinary command output, without
-          ;; disturbing anything typed at the prompt since.
-          (save-excursion
-            (goto-char (or eshell-last-output-start (point-max)))
-            (let ((inhibit-read-only t))
-              (insert tail "\n"))))))))
+      (if tail
+          (with-current-buffer eshell-buf
+            ;; `eshell-last-output-start' is the start of the current prompt
+            ;; (the prompt itself is inserted through eshell's output filter,
+            ;; which sets the marker); inserting there puts the summary above
+            ;; the prompt so it reads like ordinary command output, without
+            ;; disturbing anything typed at the prompt since.
+            (save-excursion
+              (goto-char (or eshell-last-output-start (point-max)))
+              (let ((inhibit-read-only t))
+                (insert tail "\n"))))
+        ;; Distinguish a stale config (this builtin never ran) from a
+        ;; log-handoff failure: no summary AND no message means the builtin
+        ;; didn't run at all — restart Emacs; eshell-conf.el only loads at
+        ;; startup, a pull alone doesn't reload a running session.
+        (message "android-release: no summary inserted (log missing/empty: %s)"
+                 my/android-release-log)))))
 
 (defun eshell/android-release (&rest args)
   "Run `android-release' as a visual command, keeping its summary in eshell.
