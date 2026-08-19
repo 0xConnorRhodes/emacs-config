@@ -356,6 +356,24 @@ bare `- '."
       "- [ ] "
     "- "))
 
+(defun me/org-uncheck-all-checkboxes ()
+  "Reset every checkbox in the current buffer to unchecked (`- [ ]').
+Turns `[X]' and `[-]' (partial) checkboxes back into `[ ]', then
+refreshes any statistics cookies like [2/5] or [40%].  Useful for
+reusable checklists such as a packing list."
+  (interactive)
+  (unless (derived-mode-p 'org-mode)
+    (user-error "Not in an org-mode buffer"))
+  (let ((count 0))
+    (save-excursion
+      (goto-char (point-min))
+      (while (re-search-forward
+              "^[ \t]*\\(?:[-+*]\\|[0-9]+[.)]\\) +\\(\\[[X-]\\]\\)" nil t)
+        (replace-match "[ ]" t t nil 1)
+        (setq count (1+ count)))
+      (org-update-statistics-cookies t))
+    (message "Unchecked %d checkbox%s" count (if (= count 1) "" "es"))))
+
 (defun me/org--insert-matching-item-below ()
   "Insert a new item below matching the current bullet and checkbox.
 Move to end of line first so the current item is never split.  Inserts
