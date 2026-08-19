@@ -52,6 +52,9 @@
 ;; void variable; `with-eval-after-load' fires reliably once em-term has
 ;; defined it.
 ;;
+;; NB: `android-release' is deliberately NOT in this list — it needs more
+;; than plain visual routing (see `eshell/android-release' below).
+;;
 ;; `eshell-destroy-buffer-when-process-dies' makes Ghostel's visual-command
 ;; buffer close when the app quits instead of lingering on `[Process
 ;; exited]'.  ghostel-eshell--exec-visual copies this value into the
@@ -63,10 +66,101 @@
                  "et"
                  "agy"
                  "pi"
-                 "vtb"
-                 "android-release"))
+                 "vtb"))
     (add-to-list 'eshell-visual-commands cmd))
   (setq eshell-destroy-buffer-when-process-dies t))
+
+;;; --- android-release: visual run, summary kept in eshell ----------------
+;; `android-release' (~/code/example/scripts/bin) needs a real terminal while
+;; it runs — the fzf app picker and gradle's build output — so it runs as a
+;; visual command via `eshell-exec-visual' (Ghostel, thanks to
+;; `ghostel-eshell-visual-command-mode').  But the Ghostel buffer is killed
+;; the instant the build finishes (`eshell-destroy-buffer-when-process-dies'
+;; above), taking every "==> notes v19 ..." summary line with it, so the new
+;; APK version was unreadable once the buffer closed.
+;;
+;; Fix: keep the visual routing but hand the summary over a second channel.
+;; The script tees its own progress lines to `my/android-release-log'
+;; (gradle output is not teed); an exit hook registered on the Ghostel
+;; buffer re-inserts that tail into the originating eshell buffer, above the
+;; prompt, so it lingers in the eshell like normal command output.  On a
+;; failed build the Ghostel buffer is kept instead (`q' dismisses) so the
+;; full gradle error stays readable.
+(defvar my/android-release-log
+  (expand-file-name "~/.cache/android-release/last.log")
+  "Where scripts/bin/android-release tees its own progress lines.
+Truncated at the start of every run; subprocess (gradle/rsync) output
+is not captured — on failure the Ghostel buffer is kept for that.")
+
+(defvar my/android-release-tail-lines 60
+  "Maximum number of log lines `eshell/android-release' re-inserts into
+the eshell buffer when a build finishes.  The log holds only the
+script's own ==> progress/summary lines, so this is normally the whole
+run; the cap just bounds a long multi-app series.")
+
+(defvar ghostel-exit-functions)
+(defvar ghostel-kill-buffer-on-exit)
+(defvar eshell-last-output-start)
+(declare-function eshell-exec-visual "em-term" (&rest args))
+(declare-function eshell-external-command "esh-ext" (command args))
+(declare-function eshell-interactive-output-p "esh-io" (&optional index))
+
+(defun my/android-release--log-tail ()
+  "Return the tail of `my/android-release-log', or nil if empty/absent."
+  (when (file-readable-p my/android-release-log)
+    (with-temp-buffer
+      (insert-file-contents my/android-release-log)
+      (goto-char (point-max))
+      (forward-line (- my/android-release-tail-lines))
+      (string-trim
+       (buffer-substring-no-properties (point) (point-max))))))
+
+(defun my/android-release--report (eshell-buf event)
+  "Insert the build summary into ESHELL-BUF; called from Ghostel's exit hook.
+EVENT is the process exit description.  Runs buffer-locally in the exiting
+Ghostel buffer — and, crucially, *before* its sentinel consults
+`ghostel-kill-buffer-on-exit' — so a failed build can flip that to nil and
+keep the buffer (full gradle error) around; `q' dismisses it.  Either way
+the teed summary lands in the eshell buffer above the prompt."
+  (unless (string-match-p "\\`finished" (or event ""))
+    (setq-local ghostel-kill-buffer-on-exit nil))
+  (when (buffer-live-p eshell-buf)
+    (let ((tail (my/android-release--log-tail)))
+      (when tail
+        (with-current-buffer eshell-buf
+          ;; `eshell-last-output-start' is the start of the current prompt
+          ;; (the prompt itself is inserted through eshell's output filter,
+          ;; which sets the marker); inserting there puts the summary above
+          ;; the prompt so it reads like ordinary command output, without
+          ;; disturbing anything typed at the prompt since.
+          (save-excursion
+            (goto-char (or eshell-last-output-start (point-max)))
+            (let ((inhibit-read-only t))
+              (insert tail "\n"))))))))
+
+(defun eshell/android-release (&rest args)
+  "Run `android-release' as a visual command, keeping its summary in eshell.
+The build needs a real terminal (fzf app picker, gradle output), so it is
+dispatched through `eshell-exec-visual' — a Ghostel buffer under
+`ghostel-eshell-visual-command-mode'.  When the build exits, the summary
+lines the script teed to `my/android-release-log' are inserted back into
+this eshell buffer, so the new APK version survives the Ghostel buffer's
+death.  On a failed build the Ghostel buffer is kept around instead
+\(`q' dismisses it).  Non-interactive invocations (e.g. inside `$(...)')
+run the plain external command."
+  (if (not (eshell-interactive-output-p))
+      (apply #'eshell-external-command "android-release" args)
+    (let ((eshell-buf (current-buffer)))
+      (apply #'eshell-exec-visual "android-release" args)
+      ;; `eshell-exec-visual' has switched the selected window to the fresh
+      ;; terminal buffer; register the exit hand-off there.
+      (let ((tbuf (window-buffer (selected-window))))
+        (when (buffer-live-p tbuf)
+          (with-current-buffer tbuf
+            (add-hook 'ghostel-exit-functions
+                      (lambda (_buf event)
+                        (my/android-release--report eshell-buf event))
+                      nil t)))))))
 
 ;; Machine-local PATH: this config is shared across machines via the forge
 ;; repo.  Eshell derives its command-search path from `exec-path' and the
