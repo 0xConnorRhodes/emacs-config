@@ -555,6 +555,54 @@ matching item below and enter insert state; otherwise behave normally."
     (me/org--insert-matching-item-below)
     (meow-insert)))
 
+;;; --- TAB / S-TAB: structural indent & outdent ---------------------------
+;; Rebind TAB / S-TAB away from org's VISIBILITY CYCLING.  Out of the box
+;; TAB runs `org-cycle' (folded -> children -> subtree loop) and S-TAB runs
+;; `org-shifttab' (overview -> contents -> all loop) -- two loops that look
+;; identical in practice.  Instead make the pair do STRUCTURAL editing:
+;;
+;;   TAB   -> list item: indent it (with its subtree) one level;
+;;            heading:   demote the subtree one level (one more `*')
+;;   S-TAB -> list item: outdent it (with its subtree) one level;
+;;            heading:   promote the subtree one level (one fewer `*')
+;;
+;; Both delegate to org's own `org-shiftmetaright' / `org-shiftmetaleft'
+;; (the stock M-S-<right> / M-S-<left> commands), which pick the right
+;; action for the context.  Inside a TABLE those commands instead insert /
+;; delete a COLUMN -- which would wreck TAB field navigation -- so in tables
+;; the pair falls back to `org-table-next-field' / `org-table-previous-field'
+;; (exactly what `org-cycle' used to do there).  Note visibility cycling is
+;; therefore no longer reachable from TAB / S-TAB at all.
+
+(declare-function org-at-table-p           "org-table")
+(declare-function org-table-next-field     "org-table")
+(declare-function org-table-previous-field "org-table")
+(declare-function org-shiftmetaright       "org")
+(declare-function org-shiftmetaleft        "org")
+(declare-function org-update-statistics-cookies "org")
+
+(defun me/org-tab-indent ()
+  "TAB indents the structure at point instead of cycling visibility.
+On a list item, indent it (with its subtree) one level; on or inside
+a heading, demote the subtree one level (one more `*').  In a table,
+move to the next field instead (`org-table-next-field'), matching
+what plain TAB did there.  See `org-shiftmetaright'."
+  (interactive)
+  (if (org-at-table-p)
+      (call-interactively #'org-table-next-field)
+    (call-interactively #'org-shiftmetaright)))
+
+(defun me/org-shift-tab-outdent ()
+  "S-TAB outdents the structure at point instead of cycling visibility.
+On a list item, outdent it (with its subtree) one level; on or inside
+a heading, promote the subtree one level (one fewer `*').  In a table,
+move to the previous field instead (`org-table-previous-field').
+See `org-shiftmetaleft'."
+  (interactive)
+  (if (org-at-table-p)
+      (call-interactively #'org-table-previous-field)
+    (call-interactively #'org-shiftmetaleft)))
+
 (with-eval-after-load 'org
   (require 'org-list)
   ;; Cmd-Enter / Cmd-Shift-Enter -> always a `*' headline (below / above).
@@ -567,6 +615,13 @@ matching item below and enter insert state; otherwise behave normally."
   ;; Shift-Return -> insert a continuation line for the current item (no new
   ;; bullet), so more content can be appended to the same item.
   (define-key org-mode-map (kbd "S-<return>")   #'me/org-insert-continuation-below)
+  ;; TAB / S-TAB -> structural indent / outdent (see the section above).
+  ;; Every shift-tab event variant is bound: [backtab] is what the macOS NS
+  ;; port (and most terminals) deliver, [S-tab] / [S-iso-lefttab] cover X11.
+  (define-key org-mode-map (kbd "TAB")          #'me/org-tab-indent)
+  (define-key org-mode-map [backtab]            #'me/org-shift-tab-outdent)
+  (define-key org-mode-map [S-tab]              #'me/org-shift-tab-outdent)
+  (define-key org-mode-map [S-iso-lefttab]      #'me/org-shift-tab-outdent)
   (advice-add 'org-return :around #'me/org--return-continue-list))
 
 (with-eval-after-load 'meow-command
