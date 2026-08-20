@@ -78,6 +78,65 @@ point (e.g. ?\\s for `right after the bullet prefix')."
                        label before expected-point-after))))))
 
 (defmacro me/bullet--h-below () '#'me/org-insert-headline-below)
+
+(defun me/bullet--run-folded (label command input fold-regex expected)
+  "Run COMMAND on a temp org buffer built from INPUT with headings
+matching FOLD-REGEX folded, under BOTH org fold styles
+\='text-properties and \='overlays.  INPUT carries a literal \='|' point
+sentinel (deleted after folding, before COMMAND runs).  Asserts the
+buffer reaches EXPECTED after one simulated keypress, that the
+keypress is not eaten by `org-catch-invisible-edits' (the folded-
+heading bug: the inserted line lands in the fold, first key errors
+\='Edit in invisible region aborted\='), and that the folded body stays
+folded.  Prints PASS/FAIL per style and tallies failures."
+  (dolist (style '(text-properties overlays))
+    (let ((org-fold-core-style style))
+      (with-temp-buffer
+        (insert input)
+        (org-mode)
+        (save-excursion
+          (goto-char (point-min))
+          (while (re-search-forward org-heading-regexp nil t)
+            (goto-char (match-beginning 0))
+            (when (looking-at-p fold-regex) (org-fold-subtree t))
+            (end-of-line)))
+        (goto-char (point-min))
+        (search-forward "|")
+        (delete-char -1)
+        (let ((problems nil))
+          (condition-case err
+              (funcall command)
+            (error (push (format "command error: %s" (error-message-string err))
+                         problems)))
+          ;; The inserted line (point's line) must be visible: neither
+          ;; the char before point nor the one at point may be hidden.
+          (when (or (get-char-property (point) 'invisible)
+                    (get-char-property (max (point-min) (1- (point))) 'invisible))
+            (push "inserted line is invisible" problems))
+          ;; First keypress: exactly what self-insert runs via org's
+          ;; advice -- must not error, must land.
+          (condition-case err
+              (progn
+                (org-fold-check-before-invisible-edit 'insert-before)
+                (insert "X"))
+            (error (push (format "first key: %s" (error-message-string err))
+                         problems)))
+          ;; The folded subtree must stay folded.
+          (let ((body-pos (save-excursion
+                            (goto-char (point-min))
+                            (and (search-forward "body" nil t) (1- (point))))))
+            (when (and body-pos
+                       (not (org-fold-folded-p body-pos 'headline)))
+              (push "folded subtree was unfolded" problems)))
+          (let ((got (buffer-substring-no-properties (point-min) (point-max))))
+            (unless (equal got expected)
+              (push (format "content: got %S want %S" got expected) problems)))
+          (if problems
+              (progn
+                (setq me/bullet--failures (+ me/bullet--failures 1))
+                (princ (format "FAIL  %s [%s]\n      %s\n" label style
+                               (mapconcat #'identity problems "; "))))
+            (princ (format "PASS  %s [%s]\n" label style))))))))
 (defmacro me/bullet--h-above () '#'me/org-insert-headline-above)
 (defmacro me/bullet--d-below () '#'me/org-insert-dash-below)
 (defmacro me/bullet--d-above () '#'me/org-insert-dash-above)
@@ -87,7 +146,8 @@ point (e.g. ?\\s for `right after the bullet prefix')."
 (defun me/bullet--test-all ()
   "Run every bullet-continuation case and report."
   (setq me/bullet--failures 0)
-  (let ((run (symbol-function #'me/bullet--run)))
+  (let ((run (symbol-function #'me/bullet--run))
+        (run-folded (symbol-function #'me/bullet--run-folded)))
     ;; ===================== s-RET (headline below) ==================
     ;; ALWAYS a `*' headline, never a list bullet.  Level matches the
     ;; enclosing heading (top-level -> level 1).  Current line is never split.
@@ -200,7 +260,26 @@ point (e.g. ?\\s for `right after the bullet prefix')."
     (me/bullet--run-point "point: headline-below after prefix" (me/bullet--h-below)
                           "** head|" ?\s)
     (me/bullet--run-point "point: dash-below after prefix" (me/bullet--d-below)
-                          "- foo|" ?\s))
+                          "- foo|" ?\s)
+
+    ;; ============ folded-subtree cases (both fold styles) ==========
+    ;; Regression for the invisible-edit bug: s-RET on a FOLDED heading
+    ;; whose subtree runs to the end of the buffer used to re-fold the
+    ;; inserted stars (text-properties style) or swallow them in the
+    ;; fold overlay (overlays style), leaving the new heading shown as
+    ;; a bare `...' and eating the first keypress with
+    ;; `org-catch-invisible-edits'.  `X' in the expected strings is the
+    ;; simulated first keypress.
+    (funcall run-folded "fold: h-below on folded h1 at EOB"
+             (me/bullet--h-below) "* h1|\nbody\n" "\\* h1" "* h1\nbody\n* X\n")
+    (funcall run-folded "fold: h-below on folded h1 with child at EOB"
+             (me/bullet--h-below) "* h1|\nbody\n** sub\nsubbody\n" "\\* h1"
+             "* h1\nbody\n** sub\nsubbody\n* X\n")
+    (funcall run-folded "fold: h-below on folded h1 mid-buffer"
+             (me/bullet--h-below) "* h1|\nbody\n* h2\nbody2\n" "\\* h1"
+             "* h1\nbody\n* X\n* h2\nbody2\n")
+    (funcall run-folded "fold: d-below on folded h1 title"
+             (me/bullet--d-below) "* h1|\nbody\n" "\\* h1" "* h1\n- X\nbody\n"))
   (princ (format "\n==== %d failure(s) ====\n" me/bullet--failures))
   (kill-emacs (if (zerop me/bullet--failures) 0 1)))
 

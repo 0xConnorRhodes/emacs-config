@@ -405,6 +405,61 @@ a heading instead of inserting one above, so the prefix is built by
 hand from `org-current-level'."
   (concat (make-string (or (org-current-level) 1) ?*) " "))
 
+;; Fold-awareness helpers below (org 9.6+; org-fold is loaded as part
+;; of org itself, so the "org" file string resolves at compile time).
+(declare-function org-fold-region "org")
+(declare-function org-fold-folded-p "org")
+(declare-function org-update-statistics-cookies "org")
+(defvar org-fold-core-style)
+
+(defun me/org--reveal-inserted-line ()
+  "Keep the line at point visible when it was inserted beside a fold.
+Mirrors the visibility fixup stock `org-insert-heading' performs after
+inserting a heading.  Needed because inserting a sibling past a FOLDED
+subtree that runs to the end of the buffer makes the new text land
+against (or inside) the fold: with the `text-properties' fold style
+`org-fold-core--fix-folded-region' re-folds the inserted stars and the
+newline before them, and with `overlays' the insertion can land inside
+the fold overlay.  The new heading then renders as a bare `...' and the
+first key typed at it trips `org-catch-invisible-edits' (\='Edit in
+invisible region aborted, repeat to confirm with text visible\='),
+eating the keypress.  Reveal the previous line's newline plus the
+inserted line (text properties), or pull the fold overlay's end back
+before the new line (overlays) -- the folded subtree above stays
+folded either way."
+  (if (eq org-fold-core-style 'text-properties)
+      ;; Reveal from the previous line's end through the inserted
+      ;; line AND its trailing newline: point sits at EOL of the new
+      ;; line, so the char AT point (the line's newline, possibly still
+      ;; part of the old fold run) must be visible too.
+      (org-fold-region (max (point-min) (line-end-position 0))
+                       (min (point-max) (1+ (line-end-position)))
+                       nil 'headline)
+    ;; Overlay style: the fold overlay may swallow the inserted line
+    ;; (or, after org's own fragile-fold fixup, leave the line's
+    ;; trailing newline hidden in a stray overlay).  Folds starting
+    ;; before the new line get their end pulled back (what stock
+    ;; `org-insert-heading' does); folds lying entirely inside the
+    ;; new line + its newline are deleted -- there is nothing left to
+    ;; fold there.
+    (let ((from (max (point-min) (line-end-position 0)))
+          (to (min (point-max) (1+ (line-end-position)))))
+      (dolist (o (overlays-in from to))
+        (when (eq (overlay-get o 'invisible) 'outline)
+          (if (< (overlay-start o) from)
+              ;; Fold starts before the new line: pull its end back,
+              ;; keeping the folded subtree above folded (stock
+              ;; `org-insert-heading' behaviour).
+              (move-overlay o (overlay-start o) from)
+            ;; Fold starts inside the new line + its newline: either
+            ;; it only covers that (delete -- nothing left to fold,
+            ;; e.g. the buffer's final newline) or it continues below
+            ;; (push its start past the new line, e.g. a dash inserted
+            ;; directly above a folded subtree).
+            (if (<= (overlay-end o) to)
+                (delete-overlay o)
+              (move-overlay o to (overlay-end o)))))))))
+
 (defun me/org-insert-headline-below ()
   "Insert a `*' headline below the current line, never splitting it.
 Bound to `s-RET' (Cmd-Enter).  The level matches the enclosing heading
@@ -435,7 +490,10 @@ INVISIBLE-OK = t so folded text is traversed to the real subtree end."
      (t
       (end-of-line)
       (insert "\n")))
-    (insert prefix))
+    (insert prefix)
+    ;; Inserting past a folded subtree can re-hide the new line (see
+    ;; `me/org--reveal-inserted-line'); keep it visible.
+    (me/org--reveal-inserted-line))
   (meow-insert))
 
 (defun me/org-insert-headline-above ()
@@ -472,7 +530,10 @@ indentation)."
         (delete-region (line-beginning-position) (line-end-position))
       (end-of-line)
       (insert "\n"))
-    (insert prefix))
+    (insert prefix)
+    ;; Same fold hazard as `me/org-insert-headline-below': a dash
+    ;; inserted at a fold boundary can be re-hidden.
+    (me/org--reveal-inserted-line))
   (meow-insert))
 
 (defun me/org-insert-dash-above ()
