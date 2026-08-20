@@ -555,53 +555,58 @@ matching item below and enter insert state; otherwise behave normally."
     (me/org--insert-matching-item-below)
     (meow-insert)))
 
-;;; --- TAB / S-TAB: structural indent & outdent ---------------------------
-;; Rebind TAB / S-TAB away from org's VISIBILITY CYCLING.  Out of the box
-;; TAB runs `org-cycle' (folded -> children -> subtree loop) and S-TAB runs
-;; `org-shifttab' (overview -> contents -> all loop) -- two loops that look
-;; identical in practice.  Instead make the pair do STRUCTURAL editing:
+;;; --- S-TAB: reverse visibility cycling on unordered list items --------
+;; Stock org: TAB = `org-cycle' (local visibility cycle of the heading /
+;; list item at point: FOLDED -> CHILDREN -> SUBTREE) and S-TAB =
+;; `org-shifttab' (global cycle: overview -> contents -> all).  Headings,
+;; tables, ordered lists, and every other context keep exactly that stock
+;; behavior.  The one tweak is UNORDERED list items: there S-TAB cycles
+;; the item's visibility in the REVERSE direction instead of the global
+;; cycle, so TAB walks the item's 3-state loop one way and S-TAB walks it
+;; back (FOLDED <- CHILDREN <- SUBTREE).  Org has no reverse-cycling
+;; command, but `org-cycle' advances one step per call and the loop has
+;; three states, so two calls land one step BACKWARD:
+;;   subtree -> children, children -> folded, folded -> subtree.
 ;;
-;;   TAB   -> list item: indent it (with its subtree) one level;
-;;            heading:   demote the subtree one level (one more `*')
-;;   S-TAB -> list item: outdent it (with its subtree) one level;
-;;            heading:   promote the subtree one level (one fewer `*')
-;;
-;; Both delegate to org's own `org-shiftmetaright' / `org-shiftmetaleft'
-;; (the stock M-S-<right> / M-S-<left> commands), which pick the right
-;; action for the context.  Inside a TABLE those commands instead insert /
-;; delete a COLUMN -- which would wreck TAB field navigation -- so in tables
-;; the pair falls back to `org-table-next-field' / `org-table-previous-field'
-;; (exactly what `org-cycle' used to do there).  Note visibility cycling is
-;; therefore no longer reachable from TAB / S-TAB at all.
+;; Historical note: TAB / S-TAB were briefly rebound to structural
+;; indent / outdent (`org-shiftmetaright' / `org-shiftmetaleft'); the
+;; heading half of that was unwanted and reverted to stock cycling.
+;; See learnings/org-tab-shifttab-cycling.md.
 
-(declare-function org-at-table-p           "org-table")
-(declare-function org-table-next-field     "org-table")
-(declare-function org-table-previous-field "org-table")
-(declare-function org-shiftmetaright       "org")
-(declare-function org-shiftmetaleft        "org")
+(declare-function org-cycle     "org")
+(declare-function org-shifttab  "org")
 (declare-function org-update-statistics-cookies "org")
 
-(defun me/org-tab-indent ()
-  "TAB indents the structure at point instead of cycling visibility.
-On a list item, indent it (with its subtree) one level; on or inside
-a heading, demote the subtree one level (one more `*').  In a table,
-move to the next field instead (`org-table-next-field'), matching
-what plain TAB did there.  See `org-shiftmetaright'."
-  (interactive)
-  (if (org-at-table-p)
-      (call-interactively #'org-table-next-field)
-    (call-interactively #'org-shiftmetaright)))
+(defun me/org-at-unordered-item-p ()
+  "Return non-nil when point is on an UNORDERED list item line.
+Bullet (`-', `+', `*') items count, checkbox items included;
+ordered (`1.', `a)') items and headings do not."
+  (and (org-at-item-p)
+       (save-excursion
+         (beginning-of-line)
+         (when (looking-at org-list-full-item-re)
+           (string-match-p "\\`[-+*]" (match-string 1))))))
 
-(defun me/org-shift-tab-outdent ()
-  "S-TAB outdents the structure at point instead of cycling visibility.
-On a list item, outdent it (with its subtree) one level; on or inside
-a heading, promote the subtree one level (one fewer `*').  In a table,
-move to the previous field instead (`org-table-previous-field').
-See `org-shiftmetaleft'."
+(defun me/org-cycle-backward ()
+  "Cycle visibility of the list item at point one step BACKWARD.
+`org-cycle' walks its 3-state loop (FOLDED -> CHILDREN -> SUBTREE ->
+FOLDED) one step per call, so two calls land on the previous state:
+SUBTREE -> CHILDREN, CHILDREN -> FOLDED, FOLDED -> SUBTREE.  The caller
+must ensure point is on a plain-list item; `org-cycle' re-anchors on
+that item's line, so both steps keep cycling the same item."
+  (org-cycle)
+  (org-cycle))
+
+(defun me/org-shift-tab ()
+  "S-TAB: reverse-cycle an unordered list item, else stock `org-shifttab'.
+On an unordered list item, cycle that item's visibility BACKWARD (see
+`me/org-cycle-backward').  Everywhere else -- headings, ordered lists,
+tables, plain text -- run org's stock global visibility cycle
+(overview -> contents -> all)."
   (interactive)
-  (if (org-at-table-p)
-      (call-interactively #'org-table-previous-field)
-    (call-interactively #'org-shiftmetaleft)))
+  (if (me/org-at-unordered-item-p)
+      (me/org-cycle-backward)
+    (call-interactively #'org-shifttab)))
 
 (with-eval-after-load 'org
   (require 'org-list)
@@ -615,13 +620,15 @@ See `org-shiftmetaleft'."
   ;; Shift-Return -> insert a continuation line for the current item (no new
   ;; bullet), so more content can be appended to the same item.
   (define-key org-mode-map (kbd "S-<return>")   #'me/org-insert-continuation-below)
-  ;; TAB / S-TAB -> structural indent / outdent (see the section above).
+  ;; TAB / S-TAB: TAB stays stock `org-cycle' (re-bound explicitly because
+  ;; an earlier custom binding replaced org-mode-map's own entry); S-TAB
+  ;; goes to `me/org-shift-tab' (reverse item cycle / stock global cycle).
   ;; Every shift-tab event variant is bound: [backtab] is what the macOS NS
   ;; port (and most terminals) deliver, [S-tab] / [S-iso-lefttab] cover X11.
-  (define-key org-mode-map (kbd "TAB")          #'me/org-tab-indent)
-  (define-key org-mode-map [backtab]            #'me/org-shift-tab-outdent)
-  (define-key org-mode-map [S-tab]              #'me/org-shift-tab-outdent)
-  (define-key org-mode-map [S-iso-lefttab]      #'me/org-shift-tab-outdent)
+  (define-key org-mode-map (kbd "TAB")          #'org-cycle)
+  (define-key org-mode-map [backtab]            #'me/org-shift-tab)
+  (define-key org-mode-map [S-tab]              #'me/org-shift-tab)
+  (define-key org-mode-map [S-iso-lefttab]      #'me/org-shift-tab)
   (advice-add 'org-return :around #'me/org--return-continue-list))
 
 (with-eval-after-load 'meow-command
