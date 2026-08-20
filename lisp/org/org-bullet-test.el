@@ -9,6 +9,7 @@
 ;;;                                                          dash item (below/above)
 ;;;   plain RET                                     -> continue the current list
 ;;;   meow `D' (open-below)                         -> continue the current list
+;;;   S-TAB (<backtab>)                             -> outdent item one level
 ;;;
 ;;; Run:
 ;;;
@@ -81,6 +82,7 @@ point (e.g. ?\\s for `right after the bullet prefix')."
 (defmacro me/bullet--d-below () '#'me/org-insert-dash-below)
 (defmacro me/bullet--d-above () '#'me/org-insert-dash-above)
 (defmacro me/bullet--ret    () '#'org-return)
+(defmacro me/bullet--stab   () '#'me/org-shifttab-outdent)
 
 (defun me/bullet--test-all ()
   "Run every bullet-continuation case and report."
@@ -168,6 +170,31 @@ point (e.g. ?\\s for `right after the bullet prefix')."
     (funcall run "RET: BOL before bullet"     (me/bullet--ret)   "|- foo"              "\n- foo")
     (funcall run "RET: on bullet char"        (me/bullet--ret)   "|-foo"               "\n-foo")
     (funcall run "RET: in indent before bullet" (me/bullet--ret) "  |- foo"            "  \n- foo")
+
+    ;; ===================== S-TAB (outdent item) ====================
+    ;; Outdents ONE level per press; children and body move with the
+    ;; item; at the outermost level the press is a no-op.
+    (funcall run "stab: nested item outdents" (me/bullet--stab)
+             "- a\n  - b|"                     "- a\n- b")
+    (funcall run "stab: two presses walk to col 0"
+             (lambda () (me/org-shifttab-outdent) (me/org-shifttab-outdent))
+             "- a\n    - b|"                   "- a\n- b")
+    (funcall run "stab: top-level no-op" (me/bullet--stab)
+             "- b|"                          "- b")
+    (funcall run "stab: children move too" (me/bullet--stab)
+             "- a\n  - b|\n    - c"           "- a\n- b\n  - c")
+    (funcall run "stab: body moves too" (me/bullet--stab)
+             "- a\n  - b|\n    cont"          "- a\n- b\n  cont")
+    (funcall run "stab: checkbox outdents" (me/bullet--stab)
+             "- a\n  - [ ] b|"                "- a\n- [ ] b")
+    ;; A numbered item outdenting into a dash list takes the list's
+    ;; bullet (stock org homogenization, same as S-M-<left>).
+    (funcall run "stab: numbered outdents" (me/bullet--stab)
+             "- a\n  1. b|"                   "- a\n- b")
+    ;; Off an item: falls back to `org-shifttab' visibility cycling,
+    ;; which never changes buffer contents.
+    (funcall run "stab: off item cycles only" (me/bullet--stab)
+             "plain text|"                   "plain text")
 
     ;; ===================== point-after checks ======================
     (me/bullet--run-point "point: headline-below after prefix" (me/bullet--h-below)
