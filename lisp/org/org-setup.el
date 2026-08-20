@@ -308,6 +308,8 @@ trouble — refuse to create it here."
 
 (declare-function org-at-item-p      "org-list")
 (declare-function org-outdent-item   "org-list")
+(declare-function org-outdent-item-tree "org-list")
+(declare-function org-shifttab       "org")
 (declare-function org-insert-item    "org-list")
 (declare-function org-current-level  "org")
 (declare-function org-at-heading-p   "org")
@@ -555,6 +557,33 @@ matching item below and enter insert state; otherwise behave normally."
     (me/org--insert-matching-item-below)
     (meow-insert)))
 
+;;; --- shift-tab: outdent list items -------------------------------------
+;; S-TAB (`<backtab>') normally runs `org-shifttab' -- GLOBAL visibility
+;; cycling (overview -> contents -> all).  On a plain-list item the more
+;; useful action is to outdent: tapping S-TAB walks the item out one
+;; indentation level per press (org-list uses 2 columns per level).  Off
+;; an item, S-TAB keeps its stock visibility-cycling behaviour.
+
+(defun me/org-shifttab-outdent ()
+  "Outdent the list item at point one level; else visibility-cycle.
+On a plain-list item (anything `org-at-item-p' matches: dash, plus,
+numbered, checkbox), S-TAB moves that item -- body text AND nested
+sub-items -- out one indentation level instead of running `org-shifttab'.
+`org-outdent-item-tree' is used rather than `org-outdent-item' because
+the latter REFUSES items with children (\='Cannot outdent an item without
+its children\='), which would make S-TAB a dead key on any nested list.
+Repeated presses walk the item out a level at a time; at the outermost
+level the press is a silent no-op rather than an error.  Off a list item
+it falls back to stock `org-shifttab' global visibility cycling."
+  (interactive)
+  (if (not (save-excursion (org-at-item-p)))
+      (call-interactively #'org-shifttab)
+    ;; "Cannot outdent beyond margin" / "Cannot outdent top-level items"
+    ;; at the outermost level: swallow so repeated tapping just stops.
+    (condition-case nil
+        (org-outdent-item-tree)
+      (error nil))))
+
 (with-eval-after-load 'org
   (require 'org-list)
   ;; Cmd-Enter / Cmd-Shift-Enter -> always a `*' headline (below / above).
@@ -567,7 +596,15 @@ matching item below and enter insert state; otherwise behave normally."
   ;; Shift-Return -> insert a continuation line for the current item (no new
   ;; bullet), so more content can be appended to the same item.
   (define-key org-mode-map (kbd "S-<return>")   #'me/org-insert-continuation-below)
-  (advice-add 'org-return :around #'me/org--return-continue-list))
+  (advice-add 'org-return :around #'me/org--return-continue-list)
+  ;; Shift-Tab / S-TAB -> outdent the list item at point one level
+  ;; (see `me/org-shifttab-outdent' just above).  org-mode-map binds BOTH
+  ;; `<backtab>' and the raw `S-TAB' integer event to `org-shifttab', so
+  ;; every spelling is overridden (some terminals/GUIs deliver one, some
+  ;; the other).
+  (define-key org-mode-map (kbd "<backtab>")   #'me/org-shifttab-outdent)
+  (define-key org-mode-map (kbd "S-TAB")       #'me/org-shifttab-outdent)
+  (define-key org-mode-map (kbd "S-<tab>")     #'me/org-shifttab-outdent))
 
 (with-eval-after-load 'meow-command
   (advice-add 'meow-open-below :around #'me/org--meow-open-below-continue))
