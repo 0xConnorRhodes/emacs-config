@@ -315,6 +315,7 @@ trouble — refuse to create it here."
 (declare-function org-at-heading-p   "org")
 (declare-function org-end-of-subtree "org")
 (declare-function org-return         "org")
+(declare-function org-promote-subtree "org")
 ;; `meow-insert' declared above for `me/new-task'.
 (defvar org-list-full-item-re)
 (defvar org-mode-map)
@@ -618,32 +619,45 @@ matching item below and enter insert state; otherwise behave normally."
     (me/org--insert-matching-item-below)
     (meow-insert)))
 
-;;; --- shift-tab: outdent list items -------------------------------------
+;;; --- shift-tab: promote headings / outdent list items -------------------
 ;; S-TAB (`<backtab>') normally runs `org-shifttab' -- GLOBAL visibility
-;; cycling (overview -> contents -> all).  On a plain-list item the more
-;; useful action is to outdent: tapping S-TAB walks the item out one
-;; indentation level per press (org-list uses 2 columns per level).  Off
-;; an item, S-TAB keeps its stock visibility-cycling behaviour.
+;; cycling (overview -> contents -> all).  On a heading the more useful
+;; action is to promote: tapping S-TAB walks the subtree out one heading
+;; level per press (one fewer `*'), mirroring org's own M-S-<left>.  On a
+;; plain-list item it outdents the item one level.  Elsewhere S-TAB keeps
+;; its stock visibility-cycling behaviour.  Plain TAB is untouched: it
+;; stays `org-cycle' (folded -> children -> subtree).
 
 (defun me/org-shifttab-outdent ()
-  "Outdent the list item at point one level; else visibility-cycle.
+  "Promote the heading / outdent the list item at point one level; else cycle.
+On a heading line, S-TAB promotes the whole subtree one heading level
+(one fewer `*') via `org-promote-subtree' -- the structural mirror of
+org's M-S-<left>.  Repeated presses walk the subtree out a level at a
+time; at level 1 the press is a silent no-op rather than an error.
 On a plain-list item (anything `org-at-item-p' matches: dash, plus,
-numbered, checkbox), S-TAB moves that item -- body text AND nested
-sub-items -- out one indentation level instead of running `org-shifttab'.
-`org-outdent-item-tree' is used rather than `org-outdent-item' because
-the latter REFUSES items with children (\='Cannot outdent an item without
-its children\='), which would make S-TAB a dead key on any nested list.
-Repeated presses walk the item out a level at a time; at the outermost
-level the press is a silent no-op rather than an error.  Off a list item
-it falls back to stock `org-shifttab' global visibility cycling."
+numbered, checkbox), S-TAB instead moves that item -- body text AND
+nested sub-items -- out one indentation level (org-list uses 2 columns
+per level).  `org-outdent-item-tree' is used rather than
+`org-outdent-item' because the latter REFUSES items with children
+(\='Cannot outdent an item without its children\='), which would make
+S-TAB a dead key on any nested list.  Off both it falls back to stock
+`org-shifttab' global visibility cycling."
   (interactive)
-  (if (not (save-excursion (org-at-item-p)))
-      (call-interactively #'org-shifttab)
+  (cond
+   ;; "Cannot promote to level 0" at level 1: swallow so repeated
+   ;; tapping just stops (same policy as the list branch below).
+   ((org-at-heading-p)
+    (condition-case nil
+        (org-promote-subtree)
+      (error nil)))
+   ((save-excursion (org-at-item-p))
     ;; "Cannot outdent beyond margin" / "Cannot outdent top-level items"
     ;; at the outermost level: swallow so repeated tapping just stops.
     (condition-case nil
         (org-outdent-item-tree)
-      (error nil))))
+      (error nil)))
+   (t
+    (call-interactively #'org-shifttab))))
 
 (with-eval-after-load 'org
   (require 'org-list)
@@ -658,11 +672,11 @@ it falls back to stock `org-shifttab' global visibility cycling."
   ;; bullet), so more content can be appended to the same item.
   (define-key org-mode-map (kbd "S-<return>")   #'me/org-insert-continuation-below)
   (advice-add 'org-return :around #'me/org--return-continue-list)
-  ;; Shift-Tab / S-TAB -> outdent the list item at point one level
-  ;; (see `me/org-shifttab-outdent' just above).  org-mode-map binds BOTH
-  ;; `<backtab>' and the raw `S-TAB' integer event to `org-shifttab', so
-  ;; every spelling is overridden (some terminals/GUIs deliver one, some
-  ;; the other).
+  ;; Shift-Tab / S-TAB -> promote the heading / outdent the list item at
+  ;; point one level (see `me/org-shifttab-outdent' just above).  org-mode-map
+  ;; binds BOTH `<backtab>' and the raw `S-TAB' integer event to
+  ;; `org-shifttab', so every spelling is overridden (some terminals/GUIs
+  ;; deliver one, some the other).  Plain TAB is left on stock `org-cycle'.
   (define-key org-mode-map (kbd "<backtab>")   #'me/org-shifttab-outdent)
   (define-key org-mode-map (kbd "S-TAB")       #'me/org-shifttab-outdent)
   (define-key org-mode-map (kbd "S-<tab>")     #'me/org-shifttab-outdent))
