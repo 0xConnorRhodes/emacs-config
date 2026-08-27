@@ -393,6 +393,21 @@ was surfacing non-zoxide paths."
 (add-hook 'eshell-mode-hook
           (lambda () (setq-local pcomplete-termination-string "")))
 
+;;; --- Substring file-name completion -------------------------------------
+;; Default completion styles only match at the start of a name, so
+;; `cd compatible-har<TAB>' can never reach a directory named
+;; `260827-trs-compatible-hardware-govcloud'.  Eshell TAB runs
+;; `completion-at-point' on pcomplete's file-name table, which honors
+;; `completion-styles': appending the `substring' style (after the
+;; defaults, so prefix matching still wins when it hits) lets TAB match
+;; a unique substring anywhere in the final path segment.  Buffer-local
+;; so the minibuffer's own completion behavior is untouched.
+(add-hook 'eshell-mode-hook
+          (lambda ()
+            (setq-local completion-styles
+                        (append (default-value 'completion-styles)
+                                '(substring)))))
+
 ;;; --- rsync: remote `host:path' tab completion ---------------------------
 ;; zsh's `_rsync' completes paths on the far end of an ssh connection.
 ;; Eshell's pcomplete has no rule for rsync, so a remote argument like
