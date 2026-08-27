@@ -33,6 +33,12 @@
 ;; on the fly with `me/devsession-set-concurrency' (SPC d l).
 (customize-set-variable 'me-devsession-max-concurrent 5)
 
+;; Model for chat-with-file (SPC a f), the local pi side panel.  Same
+;; provider/id form as above; nil lets pi pick its configured default.
+;; chat-with-file only ever drives the pi harness, so no harness alist —
+;; a single distinct default.
+;; (customize-set-variable 'me-chat-with-file-model "provider/model-name") ; placeholder in the public edition
+
 ;; Whether devsessions may run Gradle / android-release on mainframe.
 ;; nil      -> land source with `devsession-land', build APKs elsewhere
 ;; t        -> build APKs on the server
