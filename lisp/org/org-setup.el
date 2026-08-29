@@ -162,20 +162,31 @@ Pass-through `:before' advice; ignores its arguments."
 ;;   (and one key per extra `"WORD(k)"' keyword)
 ;;
 ;; The meow leader key is global (not org-specific), so wrap `org-todo'
-;; to error cleanly in non-org buffers instead of backtracing.
+;; to dispatch by mode and error cleanly in other buffers instead of
+;; backtracing.
 
-(declare-function org-todo "org")
+(declare-function org-todo        "org")
+(declare-function org-agenda-todo "org-agenda")
 
 (defun me/org-todo ()
   "Change the TODO state of the headline at point via Org's single-key menu.
-Runs `org-todo', which -- thanks to the fast-keys in `org-todo-keywords'
--- pops the `(t) TODO (d) DONE' selection menu and reads one key: `SPC m
-t t' marks TODO, `SPC m t d' marks DONE.  Errors cleanly outside
-org-mode so the global `SPC m t' leader key degrades gracefully."
+In an org buffer runs `org-todo'; in an org-agenda buffer runs
+`org-agenda-todo'.  Both -- thanks to the fast-keys in
+`org-todo-keywords' -- pop the `(t) TODO (d) DONE' selection menu and
+read one key: `SPC m t t' marks TODO, `SPC m t d' marks DONE.
+`org-agenda-todo' jumps to the agenda line's underlying headline and
+runs `org-todo' there interactively, so the SAME menu shows in agenda
+views and the change propagates to the org file.  Errors cleanly
+outside org/org-agenda so the global `SPC m t' leader key degrades
+gracefully."
   (interactive)
-  (if (derived-mode-p 'org-mode)
-      (call-interactively #'org-todo)
-    (user-error "org-todo only works in org-mode buffers")))
+  (cond
+   ((derived-mode-p 'org-agenda-mode)
+    (call-interactively #'org-agenda-todo))
+   ((derived-mode-p 'org-mode)
+    (call-interactively #'org-todo))
+   (t
+    (user-error "org-todo only works in org-mode buffers"))))
 
 ;;; --- Meeting notes -------------------------------------------------------
 ;; SPC m c creates a new meeting note under $NOTES_DIR/mt as an org file.
