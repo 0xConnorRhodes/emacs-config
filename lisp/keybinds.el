@@ -539,7 +539,8 @@ Ends the current recording if one is in progress; otherwise starts one."
         '("C" . org-capture)
        ;; SPC m -- notes + org TODO.  `a' opens the org agenda dispatcher
        ;; (org-agenda).  `t' changes the headline TODO state via Org's
-       ;; single-key fast-selection menu (doom-style; see `me/org-todo'):
+       ;; single-key fast-selection menu (doom-style; see `me/org-todo'),
+       ;; in org buffers AND the org agenda:
        ;; `mt t' = TODO, `mt d' = DONE.
        ;; `c' = meeting note, `y' = new (quick) note, `e' = task, `d' = daily.
        '("m a" . org-agenda)
