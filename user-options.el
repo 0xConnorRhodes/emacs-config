@@ -30,7 +30,9 @@
 
 ;; Model picker menu for the per-dispatch override in the prompt buffer
 ;; (C-c C-m, or mouse-1 on the harness/model in the header line).
-;; Model -> harness: picking a model also switches the dispatch's harness.
+;; Entries are (MODEL . HARNESS), or (LABEL MODEL HARNESS) when the picker
+;; should show a friendly LABEL while dispatching the real MODEL id.
+;; Picking an entry also switches the dispatch's harness to match.
 ;; Free-form input works too — the harness is inferred from the model's
 ;; shape ("provider/id" -> pi, "cursor-" -> agent, "claude"/aliases ->
 ;; claude).  This only feeds the override picker; a dispatch you don't
@@ -41,10 +43,9 @@
    ("zai/glm-5.3-flash"         . "pi")
    ("cursor-grok-4.6-high-fast" . "agent")
    ("cursor-grok-4.5-medium"    . "agent")
-   ("claude-opus-4-8"           . "claude")
-   ("claude-fable-5"            . "claude")
-   ("opus"                      . "claude")
-   ("sonnet"                    . "claude")))
+   ("fable-5"  "claude-fable-5"  "claude")
+   ("opus-5"   "claude-opus-5"   "claude")
+   ("sonnet-5" "claude-sonnet-5" "claude")))
 
 ;; Max devsessions the daemon runs at once.  Client-owned: Emacs upserts
 ;; this into the CouchDB `config' doc and devsessiond reads it live.  Flip
