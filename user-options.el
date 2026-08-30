@@ -30,8 +30,13 @@
 
 ;; Model picker menu for the per-dispatch override in the prompt buffer
 ;; (C-c C-m, or mouse-1 on the harness/model in the header line).
-;; Entries are (MODEL . HARNESS), or (LABEL MODEL HARNESS) when the picker
-;; should show a friendly LABEL while dispatching the real MODEL id.
+;; Two entry syntaxes, distinguished by the dot:
+;;   ("model" . "harness")          — WITH a dot: no alias.  The string
+;;     shown in the picker IS the model id sent to the harness as
+;;     `--model', verbatim.
+;;   ("alias" "model" "harness")    — WITHOUT a dot: an alias entry.
+;;     The picker shows the friendly "alias" (e.g. "fable-5") but the
+;;     harness receives the real "model" id (e.g. "claude-fable-5").
 ;; Picking an entry also switches the dispatch's harness to match.
 ;; Free-form input works too — the harness is inferred from the model's
 ;; shape ("provider/id" -> pi, "cursor-" -> agent, "claude"/aliases ->
