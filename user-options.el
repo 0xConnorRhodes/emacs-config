@@ -28,6 +28,23 @@
    ("agent" . "cursor-grok-4.6-high-fast")
    ("claude" . "claude-opus-4-8")))
 
+;; Model picker menu for the per-dispatch override in the prompt buffer
+;; (C-c C-m, or mouse-1 on the harness/model in the header line).
+;; Model -> harness: picking a model also switches the dispatch's harness.
+;; Free-form input works too — the harness is inferred from the model's
+;; shape ("provider/id" -> pi, "cursor-" -> agent, "claude"/aliases ->
+;; claude).  This only feeds the override picker; a dispatch you don't
+;; touch still uses `me-devsession-harness' + `me-devsession-models'.
+(customize-set-variable
+ 'me-devsession-model-choices
+ '(("zai/glm-5.3"               . "pi")
+   ("zai/glm-5.3-flash"         . "pi")
+   ("cursor-grok-4.6-high-fast" . "agent")
+   ("cursor-grok-4.5-medium"    . "agent")
+   ("claude-opus-4-8"           . "claude")
+   ("opus"                      . "claude")
+   ("sonnet"                    . "claude")))
+
 ;; Max devsessions the daemon runs at once.  Client-owned: Emacs upserts
 ;; this into the CouchDB `config' doc and devsessiond reads it live.  Flip
 ;; on the fly with `me/devsession-set-concurrency' (SPC d l).
