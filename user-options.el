@@ -42,6 +42,7 @@
    ("cursor-grok-4.6-high-fast" . "agent")
    ("cursor-grok-4.5-medium"    . "agent")
    ("claude-opus-4-8"           . "claude")
+   ("claude-fable-5"            . "claude")
    ("opus"                      . "claude")
    ("sonnet"                    . "claude")))
 
