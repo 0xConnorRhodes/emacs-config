@@ -63,7 +63,8 @@ Pass-through `:before' advice; ignores its arguments."
 
 (defun me/agenda ()
   "Open the agenda day view directly -- the dispatcher's `a' entry,
-without stopping at the dispatcher menu (old path: `SPC m a' then `a')."
+without stopping at the dispatcher menu (old path: `SPC m a' then `a').
+Bound to `SPC m s'."
   (interactive)
   (org-agenda nil "a"))
 
