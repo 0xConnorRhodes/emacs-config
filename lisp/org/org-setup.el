@@ -321,6 +321,8 @@ trouble — refuse to create it here."
 (declare-function org-outdent-item   "org-list")
 (declare-function org-outdent-item-tree "org-list")
 (declare-function org-shifttab       "org")
+(declare-function org-timestamp          "org")
+(declare-function org-timestamp-inactive  "org")
 (declare-function org-insert-item    "org-list")
 (declare-function org-current-level  "org")
 (declare-function org-at-heading-p   "org")
@@ -711,6 +713,12 @@ top-level items\=') are swallowed so repeated tapping just stops."
   ;; bullet), so more content can be appended to the same item.
   (define-key org-mode-map (kbd "S-<return>")   #'me/org-insert-continuation-below)
   (advice-add 'org-return :around #'me/org--return-continue-list)
+  ;; Timestamps: `C-c .' -> INACTIVE [YYYY-MM-DD], `C-c >' (shift-.) ->
+  ;; active <YYYY-MM-DD>.  Swapped from org's stock bindings (`C-c .' active,
+  ;; `C-c !' inactive) so the common case (inactive, via `SPC c .') sits on the
+  ;; unshifted key; `SPC c >' / `C-c >' still inserts the active form.
+  (define-key org-mode-map (kbd "C-c .") #'org-timestamp-inactive)
+  (define-key org-mode-map (kbd "C-c >") #'org-timestamp)
   ;; Tab / Shift-Tab -> state-aware indent + fold cycling (see
   ;; `me/org-tab-dwim' / `me/org-shifttab-dwim' just above).  org-mode-map
   ;; binds BOTH `<backtab>' and the raw `S-TAB' integer event to
