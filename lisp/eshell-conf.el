@@ -182,7 +182,7 @@ run the plain external command."
 ;; `~/.local/bin' is the standard install location for per-user CLI tools
 ;; (uv/pipx/cargo/etc.) on both macOS and Linux.  Add it to `exec-path' so
 ;; Emacs itself can find them — this matters for `ghostel-exec' (used by
-;; abook/pod to launch mpv), which resolves bare program names via
+;; `SPC d p' to launch vplay), which resolves bare program names via
 ;; `executable-find' on `exec-path' rather than spawning a login shell.
 (let ((dir (expand-file-name "~/.local/bin")))
   (when (file-directory-p dir)

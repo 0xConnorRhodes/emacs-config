@@ -7,9 +7,9 @@
 ;;;
 ;;; Eshell is the primary shell: `SPC d d' opens it from anywhere, and the
 ;;; built-in `ansi-term' / `term' entry points are aliased to it too.
-;;; Ghostel is reachable via `SPC d g' (plain shell); `SPC d b' opens
-;;; the `abook' audiobook browser and `SPC d c' the `pod' podcast browser
-;;; (native Emacs list buffers, lisp/abook.el and lisp/pod.el). They are
+;;; Ghostel is reachable via `SPC d g' (plain shell); `SPC d p' opens
+;;; the `vplay' video library browser (a native Emacs list buffer, see
+;;; lisp/vplay.el) and the `abook' audiobook browser (lisp/abook.el). They are
 ;;; also used behind the scenes for full-screen TUI apps
 ;;; that misbehave in eshell — `ghostel-eshell-visual-command-mode'
 ;;; (enabled in eshell-conf.el) routes those to a fresh Ghostel buffer
@@ -354,6 +354,7 @@ so other sources (ssh, gpg, the default `read-passwd') still run."
 ;; meow state):
 ;;   SPC d d — fresh Eshell (each call starts a new session)
 ;;   SPC d g — fresh local Ghostel terminal, cwd ~/code/example
+;;   SPC d p — vplay video library browser (native Emacs list; see vplay.el)
 ;;   SPC d b — abook audiobook library browser (native Emacs list; abook.el)
 ;;   SPC d c — pod podcast library browser (native Emacs list; pod.el)
 ;;   SPC d m — fresh Ghostel ET session to mainframe, cwd ~/code/example
@@ -365,6 +366,7 @@ so other sources (ssh, gpg, the default `read-passwd') still run."
   (meow-leader-define-key
    '("dd" . me/eshell)
    '("dg" . me/terminal)
+   '("dp" . me/vplay)
    '("db" . me/abook)
    '("dc" . me/pod)
    '("dm" . me/ghostel-mainframe)

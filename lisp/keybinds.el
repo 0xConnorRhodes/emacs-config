@@ -555,7 +555,7 @@ Ends the current recording if one is in progress; otherwise starts one."
   ;; Motion keys from https://joshblais.com/blog/meow-in-emacs/
   ;; `l'/`j' dispatch through `me/motion-enter'/`me/motion-up' so the ijkl
   ;; inverted-T acts yazi/ranger-style across motion-state modes (dired,
-  ;; abook, ...): l = descend/open, j = parent dir.  Each mode registers
+  ;; vplay, ...): l = descend/open, j = parent dir.  Each mode registers
   ;; its own descend/parent command in `me/motion-enter-alist' /
   ;; `me/motion-up-alist' (dired-setup.el); unregistered modes fall back
   ;; to `meow-line'/`meow-left'.
