@@ -61,7 +61,7 @@
   (put 'dired-find-alternate-file 'disabled nil))
 
 ;;; --- ijkl motion dispatchers (yazi/ranger-style) --------------------------
-;; Motion-state buffers (dired, vplay, enlight, ...) share a single
+;; Motion-state buffers (dired, abook, enlight, ...) share a single
 ;; `meow-motion-state-keymap' (bound in keybinds.el) whose `i'/`k' do
 ;; up/down via `meow-prev'/`meow-next'.  `l' (descend/open) and `j' (parent
 ;; dir) route through `me/motion-enter'/`me/motion-up' below, which dispatch
@@ -73,7 +73,7 @@
 ;; Why these live in the motion-state keymap and not the mode's local map:
 ;; `meow-motion-state-keymap' is in `emulation-mode-map-alists', which has
 ;; higher precedence than `current-local-map', so an explicit `j'/`l' binding
-;; there wins over anything in `dired-mode-map' / `me/vplay-mode-map'.
+;; there wins over anything in `dired-mode-map'.
 ;; (Motion state is a sparse, NON-suppressed map: only its explicitly-bound
 ;; keys — `i'/`k'/`j'/`l'/`W'/... — are claimed; the rest fall through to the
 ;; local map.  See learnings/meow-state-keymaps-swallow-unbound-keys.md.)
@@ -84,7 +84,7 @@
 `l' is bound in `meow-motion-state-keymap' (keybinds.el) and dispatches
 through `me/motion-enter'; the command for the current mode (matched
 via `derived-mode-p') is called interactively.  Unregistered modes fall
-back to `meow-line'.  Lets any motion-state mode (dired, vplay, ...)
+back to `meow-line'.  Lets any motion-state mode (dired, abook, ...)
 claim the `l' descend/open key without editing this file.")
 
 (defvar me/motion-up-alist
@@ -127,7 +127,7 @@ back to `meow-cancel-selection' (the previous global `g' binding).  Lets
 a motion-state mode reclaim `g' for its refresh/revert command — e.g.
 ibuffer-mode -> `ibuffer-update' — without giving up `g' globally.
 Register an entry from the mode's own setup file, like
-`me/motion-enter-alist' (see vplay.el).")
+`me/motion-enter-alist' (see abook.el).")
 
 (defun me/motion-revert ()
   "Refresh/revert the current view — Meow motion-state `g'.
