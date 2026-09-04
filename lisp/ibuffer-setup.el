@@ -4,7 +4,7 @@
 ;;; are the navigation cluster (i/k = up/down the buffer list, l = open
 ;;; the buffer under point via `me/motion-enter-alist') while every
 ;;; marking/deletion key (m, d, x, u, ...) falls through to
-;;; `ibuffer-mode-map' unchanged.  Mirrors how `dired-setup' / `abook'
+;;; `ibuffer-mode-map' unchanged.  Mirrors how `dired-setup' / `vplay'
 ;;; layer ijkl navigation over a motion-state buffer.
 ;;;
 ;;; `ibuffer-mode' derives from `special-mode', so Meow's fallback
@@ -17,7 +17,7 @@
 ;;; `suppress-keymap' as `undefined' — they never reach
 ;;; `ibuffer-mode-map', so the marking/deletion keys appear dead.  Pinning
 ;;; ibuffer-mode to motion state deterministically skips the guess — the
-;;; same approach used for `enlight-mode' / `me/abook-mode' (and what
+;;; same approach used for `enlight-mode' / `me/vplay-mode' (and what
 ;;; `dired-mode' only gets by luck of its map being live when the guess
 ;;; runs).  Motion state's keymap is a sparse, NON-suppressed map, so only
 ;;; the explicitly-bound movement keys (i/k/j/l, from
@@ -108,14 +108,14 @@ second update)."
 (with-eval-after-load 'meow
   (add-to-list 'meow-mode-state-list '(ibuffer-mode . motion))
   ;; Wire motion-state `l' to ibuffer's visit command — the same dired /
-  ;; abook pattern (`l' = open the entry under point, like dired's `l' ->
-  ;; `dired-find-file').  The global
+  ;; vplay pattern (`l' = open the entry under point, like dired's `l' ->
+  ;; `dired-find-file' and vplay's `l' -> `me/vplay-open').  The global
   ;; motion map binds `l' -> `me/motion-enter' (keybinds.el), which
   ;; dispatches via `me/motion-enter-alist'; without this entry `l' falls
   ;; through to the `meow-line' fallback, which does nothing useful in a
   ;; buffer list.  `j' is left on its `meow-left' fallback: ibuffer has no
-  ;; "parent directory" concept, so there is no analogue to dired's
-  ;; `j' = up.
+  ;; "parent directory" concept, so there is no analogue to dired's /
+  ;; vplay's `j' = up.
   (add-to-list 'me/motion-enter-alist
                '(ibuffer-mode . ibuffer-visit-buffer))
   ;; Reclaim motion-state `g' for ibuffer's refresh command.  The global
