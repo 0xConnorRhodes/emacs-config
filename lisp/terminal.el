@@ -15,6 +15,10 @@
 ;;; (enabled in eshell-conf.el) routes those to a fresh Ghostel buffer
 ;;; automatically.
 ;;;
+;;; `SPC d D' / `SPC d G' open *this buffer's* directory in the other
+;;; shell: Eshell from a Ghostel buffer and vice versa, local or remote
+;;; (see `me/eshell-here' / `me/ghostel-here').
+;;;
 ;;; Ghostel's input modes are synced to meow states (mirrors the
 ;;; meow--setup-eat-eshell shim in meow-shims.el): meow insert →
 ;;; ghostel semi-char (type to the shell; C-x/M-x still reach Emacs);
@@ -47,6 +51,24 @@
 ;; for keymap *variables*) would fire before meow-helpers exists →
 ;; void-function. Wait for the top-level `meow' feature instead, which is
 ;; provided only after every sub-module (incl. meow-helpers) has loaded.
+
+(defgroup me/terminal nil
+  "Personal terminal / ghostel settings."
+  :group 'tools)
+
+(defcustom me/ghostel-et-hosts '("m")
+  "Remote hosts `me/ghostel-here' reaches via Eternal Terminal.
+A remote (TRAMP) `default-directory' whose host is in this list opens
+a Ghostel buffer running `et -p PORT -e HOST' — the `SPC d m'
+transport — instead of spawning the shell over TRAMP.  Entries must
+be `et' targets (and ssh aliases) reachable from this machine."
+  :type '(repeat string)
+  :group 'me/terminal)
+
+(defcustom me/ghostel-et-port "00000"
+  "`-p' port passed to `et' by `me/ghostel-et' / `me/ghostel-mainframe'."
+  :type 'string
+  :group 'me/terminal)
 
 (defun me/terminal ()
   "Open a fresh Ghostel terminal buffer in the selected window.
@@ -108,17 +130,77 @@ object); callers that need the buffer can use it."
 
 (defun me/ghostel-mainframe ()
   "Open a fresh Ghostel terminal buffer connected to the mainframe.
-Runs Eternal Terminal (`et -p 00000 m`) and lands in `~/code/example`.
-
-`et -c' types the command into the remote shell as if entered at
-the prompt; `-e' (`--noexit') keeps the session open afterwards
-instead of appending `; exit' (the default for `-c')."
+Runs Eternal Terminal (`et -p 00000 m`) and lands in `~/code/example`."
   (interactive)
-  (me/ghostel-local-exec "*mainframe*" "et"
-                         '("-p" "00000"
-                           "-c" "cd ~/code/example"
-                           "-e"
-                           "m")))
+  (me/ghostel-et "m" "~/code/example" "*mainframe*"))
+
+(defun me/ghostel--et-cd-arg (dir)
+  "Return a shell-safe `cd DIR' argument for `et -c'.
+DIR is a path on the remote host (a TRAMP localname, or '~').  A
+leading `~' is rewritten to `$HOME' so quoting the rest of the path
+(when it contains spaces, say) doesn't suppress expansion — a `~'
+inside quotes stays literal, `$HOME' still expands."
+  (if (string-prefix-p "~" dir)
+      (concat "$HOME" (shell-quote-argument (substring dir 1)))
+    (shell-quote-argument dir)))
+
+(defun me/ghostel-et (host dir &optional buf-name)
+  "Open a fresh Ghostel buffer running Eternal Terminal to HOST in DIR.
+`me/ghostel-mainframe' with parameters, so `me/ghostel-here' can reach
+any host in `me/ghostel-et-hosts'.  `et -c' types the cd command into
+the remote shell as if entered at the prompt; `-e' (`--noexit') keeps
+the session open afterwards instead of appending `; exit' (the default
+for `-c').  The `et' client itself always runs on this machine —
+`me/ghostel-local-exec' pins `default-directory' local."
+  (me/ghostel-local-exec (or buf-name (format "*et %s*" host)) "et"
+                         (list "-p" me/ghostel-et-port
+                               "-c" (concat "cd "
+                                            (me/ghostel--et-cd-arg
+                                             (or dir "~")))
+                               "-e"
+                               host)))
+
+(defun me/eshell-here ()
+  "Open a fresh Eshell in this buffer's `default-directory'.
+In a Ghostel buffer that's the shell's live directory: OSC 7
+working-directory reports keep `default-directory' in sync as the
+shell cds around (ghostel injects that integration for local shells;
+the mainframe's interactive bash emits it too, so ET sessions report
+a TRAMP `/ssh:m:...' name).  A remote directory opens a
+TRAMP-connected Eshell on the same host — an ET mainframe session
+becomes `m:...' in eshell.  Works from any buffer with a meaningful
+`default-directory' (Eshell, Dired, ...)."
+  (interactive)
+  ;; `eshell' → `generate-new-buffer' inherits the current buffer's
+  ;; `default-directory' and `eshell-mode' keeps it, so nothing needs
+  ;; rebinding (contrast `me/eshell', which pins it to local `~/').
+  (eshell '(4)))
+
+(defun me/ghostel-here ()
+  "Open a fresh Ghostel terminal in this buffer's `default-directory'.
+In an Eshell buffer that's the prompt's directory (eshell updates
+`default-directory' on every cd, incl. `cd m:code').  A local
+directory gets a local login shell there — the same spawn as `SPC d
+g'.  A remote directory on a host in `me/ghostel-et-hosts' (e.g.
+`/ssh:m:~/code/example') gets an Eternal Terminal session to that host
+that cds to the same directory (the `SPC d m' transport).  Any other
+remote host gets ghostel's own TRAMP spawn — the shell runs on the
+remote host through `start-file-process'
+(`ghostel--start-process')."
+  (interactive)
+  (let* ((dir default-directory)
+         (host (file-remote-p dir 'host)))
+    (if (and host (member host me/ghostel-et-hosts))
+        (me/ghostel-et host (or (file-remote-p dir 'localname) "~"))
+      ;; Local (or non-ET remote): `ghostel' spawns its shell in
+      ;; `default-directory' — locally, or over TRAMP when remote.
+      ;; The macOS login-shell skip mirrors `me/terminal' (see
+      ;; learnings/ghostel-macos-login-resets-cwd.md); both bindings
+      ;; only affect local spawns, so they're harmless for remotes.
+      (let* ((default-directory dir)
+             (ghostel-macos-login-shell nil)
+             (ghostel-shell (list (or (getenv "SHELL") "/bin/bash") "-l")))
+        (ghostel '(4))))))
 
 (defun me/ghostel-claude-notes ()
   "Open a fresh Ghostel buffer running Claude Code in the $NOTES_DIR vault.
@@ -170,10 +252,6 @@ Modeled on the meow--setup-eat-eshell shim in meow-shims.el."
 ;; Emacs can both read and write.  See
 ;; `learnings/ghostel-sudo-password-auth-source.md'.
 (require 'auth-source)
-
-(defgroup me/terminal nil
-  "Personal terminal / ghostel settings."
-  :group 'tools)
 
 (defcustom me/ghostel-sudo-authinfo-file
   (expand-file-name "~/.authinfo")
@@ -358,6 +436,9 @@ so other sources (ssh, gpg, the default `read-passwd') still run."
 ;;   SPC d b — abook audiobook library browser (native Emacs list; abook.el)
 ;;   SPC d c — pod podcast library browser (native Emacs list; pod.el)
 ;;   SPC d m — fresh Ghostel ET session to mainframe, cwd ~/code/example
+;;   SPC d D — fresh Eshell in this buffer's directory (TRAMP when remote)
+;;   SPC d G — fresh Ghostel in this buffer's directory (ET to mainframe;
+;;             local login shell locally; TRAMP spawn for other remotes)
 ;;   SPC d e — queue a devsession (CouchDB + prompt buffer)
 ;;   SPC d j — attach to a running devsession (Ghostel + dtach)
 ;; TUI apps launched from Eshell are still routed to Ghostel via
@@ -370,6 +451,8 @@ so other sources (ssh, gpg, the default `read-passwd') still run."
    '("db" . me/abook)
    '("dc" . me/pod)
    '("dm" . me/ghostel-mainframe)
+   '("dD" . me/eshell-here)
+   '("dG" . me/ghostel-here)
    ;; SPC i m — Claude Code in a Ghostel buffer, working dir $NOTES_DIR.
    ;; `i h' (browsel-gemini-send) is the other AI-dispatch key under this
    ;; prefix, so the LLM tools are grouped under SPC i.
