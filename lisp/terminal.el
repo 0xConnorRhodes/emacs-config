@@ -15,9 +15,9 @@
 ;;; (enabled in eshell-conf.el) routes those to a fresh Ghostel buffer
 ;;; automatically.
 ;;;
-;;; `SPC d D' / `SPC d G' open *this buffer's* directory in the other
-;;; shell: Eshell from a Ghostel buffer and vice versa, local or remote
-;;; (see `me/eshell-here' / `me/ghostel-here').
+;;; `SPC d s' opens *this buffer's* directory in the other shell —
+;;; Eshell from a Ghostel buffer and vice versa, local or remote
+;;; (see `me/shell-swap' → `me/eshell-here' / `me/ghostel-here').
 ;;;
 ;;; Ghostel's input modes are synced to meow states (mirrors the
 ;;; meow--setup-eat-eshell shim in meow-shims.el): meow insert →
@@ -201,6 +201,19 @@ remote host through `start-file-process'
              (ghostel-macos-login-shell nil)
              (ghostel-shell (list (or (getenv "SHELL") "/bin/bash") "-l")))
         (ghostel '(4))))))
+
+(defun me/shell-swap ()
+  "Open the other shell in this buffer's directory (`SPC d s').
+In a Ghostel buffer that's a fresh Eshell (`me/eshell-here'); in an
+Eshell buffer — or any buffer that isn't a terminal, e.g. Dired — it's
+a fresh Ghostel (`me/ghostel-here'), so the key always lands you in
+the shell you're not in.  Local dirs stay local; remote dirs follow
+the host (TRAMP-connected eshell, ET to mainframe, TRAMP-spawned
+ghostel) — see those two functions for the routing."
+  (interactive)
+  (if (derived-mode-p 'ghostel-mode)
+      (me/eshell-here)
+    (me/ghostel-here)))
 
 (defun me/ghostel-claude-notes ()
   "Open a fresh Ghostel buffer running Claude Code in the $NOTES_DIR vault.
@@ -436,9 +449,10 @@ so other sources (ssh, gpg, the default `read-passwd') still run."
 ;;   SPC d b — abook audiobook library browser (native Emacs list; abook.el)
 ;;   SPC d c — pod podcast library browser (native Emacs list; pod.el)
 ;;   SPC d m — fresh Ghostel ET session to mainframe, cwd ~/code/example
-;;   SPC d D — fresh Eshell in this buffer's directory (TRAMP when remote)
-;;   SPC d G — fresh Ghostel in this buffer's directory (ET to mainframe;
-;;             local login shell locally; TRAMP spawn for other remotes)
+;;   SPC d s — this buffer's dir in the *other* shell: Ghostel buffer →
+;;             fresh Eshell (TRAMP when remote); anything else → fresh
+;;             Ghostel (ET to mainframe, local login shell locally,
+;;             TRAMP spawn for other remotes)
 ;;   SPC d e — queue a devsession (CouchDB + prompt buffer)
 ;;   SPC d j — attach to a running devsession (Ghostel + dtach)
 ;; TUI apps launched from Eshell are still routed to Ghostel via
@@ -451,8 +465,7 @@ so other sources (ssh, gpg, the default `read-passwd') still run."
    '("db" . me/abook)
    '("dc" . me/pod)
    '("dm" . me/ghostel-mainframe)
-   '("dD" . me/eshell-here)
-   '("dG" . me/ghostel-here)
+   '("ds" . me/shell-swap)
    ;; SPC i m — Claude Code in a Ghostel buffer, working dir $NOTES_DIR.
    ;; `i h' (browsel-gemini-send) is the other AI-dispatch key under this
    ;; prefix, so the LLM tools are grouped under SPC i.
