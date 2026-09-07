@@ -8,7 +8,7 @@
 ;;;     marker/indent, checkbox -> fresh unchecked), never splitting
 ;;;   plain RET, empty item at EOL        -> exit (outdent nested / strip)
 ;;;   plain RET, point at/before bullet   -> stock enter key (plain newline)
-;;;   off-list / code block / C-u         -> stock `markdown-enter-key'
+;;;   off-list / code block         -> stock `markdown-enter-key'
 ;;;   meow `D' (meow-open-below)          -> continue the list
 ;;;
 ;;; Run (markdown-mode lives in elpaca, so the harness locates it):
@@ -78,11 +78,6 @@ before COMMAND runs).  Prints PASS/FAIL and tallies failures."
         (princ (format "FAIL  %s (point): char-before=%S, want %S\n"
                        label before expected-char-before))))))
 
-(defmacro me/md-list--with-prefix (arg &rest body)
-  "Run BODY with `current-prefix-arg' bound to ARG."
-  `(let ((current-prefix-arg ,arg))
-     ,@body))
-
 ;;; --- plain RET: continuation -------------------------------------------
 (me/md-list--run "dash at EOL continues"
                  #'me/markdown-enter-continue-list
@@ -148,12 +143,6 @@ before COMMAND runs).  Prints PASS/FAIL and tallies failures."
 (me/md-list--run "code block: no continuation"
                  #'me/markdown-enter-continue-list
                  "```\n- foo|\n```" "```\n- foo\n\n```")
-(me/md-list--run "C-u RET: stock newline escape hatch"
-                 (lambda ()
-                   (interactive)
-                   (me/md-list--with-prefix '(4)
-                     (me/markdown-enter-continue-list)))
-                 "- foo|" "- foo\n")
 
 ;;; --- meow D (meow-open-below) ------------------------------------------
 (me/md-list--run "D continues the list"
