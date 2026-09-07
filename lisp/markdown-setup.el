@@ -31,8 +31,6 @@
 ;;        the item is pushed down -- NO new bullet
 ;;   off a list / inside a code block
 ;;     -> stock `markdown-enter-key' (newline + indent, table next row)
-;;   C-u RET
-;;     -> stock `markdown-enter-key' too (the raw-newline escape hatch)
 ;;   meow `D' (meow-open-below)
 ;;     -> insert a matching item below, then insert state
 
@@ -70,7 +68,7 @@ gotcha #8)."
          ;; line stays a plain newline there too.
          (on-first-line (and bounds (= (line-beginning-position)
                                        (nth 0 bounds)))))
-    (if (or current-prefix-arg (not on-first-line))
+    (if (not on-first-line)
         (markdown-enter-key)
       (let* ((beg (nth 0 bounds))
              (indent (nth 2 bounds))
