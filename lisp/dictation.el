@@ -287,6 +287,17 @@ mac_dictate logs to /tmp/mac_dictate.log."
       (user-error "dictation: `uv' not found on PATH"))
     (unless (file-exists-p script)
       (user-error "dictation: transcribe.py not found at %s" script))
+    ;; Never overlap jobs: a still-running previous process holds the mic
+    ;; (new captures come back near-silent) and two processes sharing the
+    ;; input device can deadlock PortAudio teardown.  A job's process lives
+    ;; until transcription finishes and the sentinel removes it, so this
+    ;; bites exactly while a previous dictation is still in flight.
+    (dolist (job me/dictation--jobs)
+      (when (process-live-p (plist-get (cdr job) :process))
+        (user-error "dictation: previous dictation still finishing — \
+wait for it to insert, then press %s again"
+                    (key-description
+                     (car (where-is-internal #'me/dictation-toggle))))))
     (unless (me/dictation--model-cached)
       (user-error "dictation: parakeet model not cached (~3.7GB). \
 Run `rebuild' on traveller to fetch it, then retry"))
