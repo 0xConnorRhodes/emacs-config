@@ -23,7 +23,7 @@
 ;; A harness with no entry here picks its own default.
 (customize-set-variable
  'me-devsession-models
- '(("pi"    . "zai/glm-5.3")
+ '(("pi"    . "zai/glm-5.3-flash")
    ; cursor-grok-4.5-medium, composer 2.5... (have to ask about this one to research later but want it nonfast)
    ("agent" . "cursor-grok-4.6-high-fast")
    ("claude" . "claude-opus-4-8")))
