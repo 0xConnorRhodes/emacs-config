@@ -23,6 +23,15 @@
 ;;; the explicitly-bound movement keys (i/k/j/l, from
 ;;; `meow-motion-state-keymap' in keybinds.el) are claimed; the rest reach
 ;;; `ibuffer-mode-map'.  See learnings/meow-state-keymaps-swallow-unbound-keys.md.
+;;;
+;;; The pin only fixes *entry*: nothing enforces the state afterwards, and
+;;; any later flip to normal (ESC handling differs between meow versions;
+;;; keypad exit restores whatever it recorded) leaves ibuffer's m/d/u/x
+;;; dead until the state is switched back.  `me/ibuffer-force-motion' is
+;;; the lock: after every command, an ibuffer buffer that is not in
+;;; motion state is snapped back.  (Keypad sequences are safe — they don't
+;;; change `meow--current-state', and beacon is exempt because it
+;;; legitimately visits other buffers.)
 
 ;; `meow-mode-state-list' is a defcustom owned by the meow package
 ;; (installed by package.el at runtime, not on `load-path' during batch
@@ -34,6 +43,8 @@
 ;; for the byte-compiler.
 (defvar me/motion-enter-alist)
 (defvar me/motion-revert-alist)
+(defvar meow--current-state)
+(declare-function meow--switch-state "meow-util")
 (declare-function ibuffer             "ibuffer")
 (declare-function ibuffer-update      "ibuffer")
 (declare-function ibuffer-visit-buffer "ibuffer")
@@ -76,6 +87,20 @@ poison the command loop."
     (setq me/ibuffer--last-buffer buf)))
 
 (add-hook 'post-command-hook #'me/ibuffer-refresh-on-focus)
+
+(defun me/ibuffer-force-motion ()
+  "Snap the current ibuffer buffer back to meow motion state.
+Lock complementing the `meow-mode-state-list' pin: the pin only picks
+the state at buffer entry, and any later flip (to normal, insert or
+beacon-in-ibuffer) leaves the marking/deletion keys swallowed.  Beacon
+is exempt because meow legitimately applies beacon commands in other
+buffers; keypad sequences never change `meow--current-state', so they
+pass through untouched.  No-op when already in motion."
+  (when (and (eq major-mode 'ibuffer-mode)
+             (not (memq meow--current-state '(motion beacon))))
+    (meow--switch-state 'motion)))
+
+(add-hook 'post-command-hook #'me/ibuffer-force-motion)
 
 (defun me/ibuffer ()
   "Open or switch to *Ibuffer*, ensuring a current listing.
