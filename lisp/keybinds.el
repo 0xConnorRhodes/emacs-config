@@ -660,6 +660,18 @@ Ends the current recording if one is in progress; otherwise starts one."
   (global-set-key (kbd "M-x") #'kill-sentence)
   (meow-setup)
   (meow-global-mode 1)
+  ;; Mouse selections in insert state.  meow's shims nil out
+  ;; `delete-active-region' on purpose (so region commands can't fire while
+  ;; typing starts, see meow-shims.el), which makes Backspace ignore a
+  ;; mouse-dragged selection — it deletes just one char.  Restore the
+  ;; variable (AFTER `meow-global-mode' enables the shims) and turn on
+  ;; `delete-selection-mode' so a drag-selected region behaves GUI-style in
+  ;; insert state: Backspace deletes it, typing replaces it.  Meow's own
+  ;; commands carry no `delete-selection' property, so normal-state
+  ;; selections are unaffected.  Cmd+X (s-x, bound below) also deletes the
+  ;; selection in any state.
+  (setq delete-active-region t)
+  (delete-selection-mode 1)
   ;; Mode-line indicator: colored state tag at the far left of the mode-line.
   ;; Uses the tokyonight-moon palette for each meow state's background.
   (setq meow-replace-state-name-list
