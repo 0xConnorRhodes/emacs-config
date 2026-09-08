@@ -52,6 +52,9 @@
   (dired-kill-when-opening-new-dired-buffer t)
   ;; Suppress the "used / available" free-space line in Dired buffers.
   (dired-free-space nil)
+  ;; Pre-fill the destination prompt of `C'/`R' etc. with the directory of
+  ;; another visible Dired buffer (two-pane workflow: mark -> R -> RET).
+  (dired-dwim-target t)
   ;; Hide permissions/owner/size/date columns by default, showing only
   ;; filenames — the same state `(` (`dired-hide-details-mode') toggles.
   :hook (dired-mode . dired-hide-details-mode)
