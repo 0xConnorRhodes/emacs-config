@@ -18,6 +18,7 @@
   :custom
   (inhibit-startup-screen t)
   (indent-tabs-mode nil)             ; spaces, not tabs (sets the default value)
+  (vc-follow-symlinks t)             ; never prompt about Git-controlled symlinks, just follow
   :config
   (prefer-coding-system 'utf-8)
   (set-language-environment "UTF-8")
