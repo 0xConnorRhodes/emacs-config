@@ -128,6 +128,13 @@ is in `me/cycle-skip-buffer-names' is passed over."
 (global-set-key (kbd "s-U") #'tab-previous)
 (global-set-key (kbd "s-O") #'tab-next)
 
+;; NS-only (Emacs 31+): whether the click that activates an unfocused
+;; frame is also delivered to Emacs as a mouse-1 event.  defvar'd here to
+;; silence the free-variable warning on builds that lack it (Emacs <= 30).
+(defvar ns-click-through)
+(defvar ns-function-modifier)
+(defvar ns-use-native-fullscreen)
+
 ;; Globe/Fn + f toggles native macOS fullscreen (the green-button style).
 ;; The NS port maps the Globe key to an Emacs modifier via
 ;; `ns-function-modifier'; Hyper (`H-') is the usual choice.  Fn still
@@ -136,7 +143,15 @@ is in `me/cycle-skip-buffer-names' is passed over."
 (when (eq system-type 'darwin)
   (setq ns-function-modifier 'hyper)
   (setq ns-use-native-fullscreen t)
-  (global-set-key (kbd "H-f") #'toggle-frame-fullscreen))
+  (global-set-key (kbd "H-f") #'toggle-frame-fullscreen)
+  ;; One click on an unfocused frame should both focus Emacs AND move
+  ;; point to the clicked spot in the clicked window, like other macOS
+  ;; apps.  Emacs 31+ does this by default; this guards against a future
+  ;; default flip.  On Emacs <= 30 the option doesn't exist and the first
+  ;; click is eaten by the OS (see
+  ;; learnings/macos-activation-click-needs-emacs-31.md).
+  (when (boundp 'ns-click-through)
+    (setq ns-click-through t)))
 
 ;; Cmd+c / Cmd+x / Cmd+v = standard macOS copy / cut / paste.  These plain
 ;; Emacs commands need an active region for copy/cut.  They are also installed
