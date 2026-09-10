@@ -34,10 +34,14 @@
 ;;   meow `D' (meow-open-below)
 ;;     -> insert a matching item below, then insert state
 
+(declare-function markdown-back-to-heading-over-code-block "markdown-mode")
 (declare-function markdown-code-block-at-point-p "markdown-mode")
 (declare-function markdown-cur-list-item-bounds "markdown-mode")
+(declare-function markdown-end-of-subtree "markdown-mode")
 (declare-function markdown-enter-key "markdown-mode")
+(declare-function markdown-heading-at-point "markdown-mode")
 (declare-function markdown-insert-list-item "markdown-mode")
+(declare-function markdown-outline-level "markdown-mode")
 (declare-function meow-insert "meow-command")
 (defvar markdown-list-indent-width)
 (defvar markdown-mode-map)
@@ -117,7 +121,84 @@ Mirror of `me/org--meow-open-below-continue' in lisp/org/org-setup.el."
 
 (with-eval-after-load 'markdown-mode
   ;; gfm-mode-map inherits markdown-mode-map, so one binding covers both.
-  (define-key markdown-mode-map (kbd "RET") #'me/markdown-enter-continue-list))
+  (define-key markdown-mode-map (kbd "RET") #'me/markdown-enter-continue-list)
+  ;; Cmd-Enter / Cmd-Shift-Enter -> ATX heading (below / above), org twins.
+  (define-key markdown-mode-map (kbd "s-<return>")   #'me/markdown-insert-heading-below)
+  (define-key markdown-mode-map (kbd "s-S-<return>") #'me/markdown-insert-heading-above))
+
+;;; --- org-style Cmd-Enter heading insertion ------------------------------
+;; `s-RET' (Cmd-Enter) and `s-S-RET' (Cmd-Shift-Enter) insert ATX headings
+;; below / above point with the same behaviour as the org setup's
+;; `me/org-insert-headline-below' / `-above' (lisp/org/org-setup.el) so
+;; muscle memory transfers between org and markdown buffers:
+;;
+;;   new heading level = the ENCLOSING heading's level (sibling), level 1
+;;     outside any heading; never splits the current line
+;;   on a heading -> the sibling lands AFTER the whole section (body text
+;;     + nested sub-headings), not between the title and its body
+;;   on a blank line -> the heading is placed ON that line (whitespace
+;;     cleared, since `#' must sit at column 0)
+
+(defun me/markdown--blank-line-p ()
+  "Return non-nil if the current line is empty or whitespace-only."
+  (save-excursion
+    (beginning-of-line)
+    (looking-at-p "[ \t]*$")))
+
+(defun me/markdown--heading-prefix ()
+  "Return the `#'-and-space prefix for a new heading at point.
+Sibling-level parity with org's `me/org--headline-prefix': the level of
+the ENCLOSING heading (headings inside code blocks are skipped), level
+1 outside any heading.  ATX headings only; setext underlines still
+count for the level via `markdown-outline-level', but the inserted
+heading is always `#'-style."
+  (save-excursion
+    (let ((level (if (markdown-back-to-heading-over-code-block nil t)
+                     (markdown-outline-level)
+                   1)))
+      (concat (make-string level ?#) " "))))
+
+(defun me/markdown-insert-heading-below ()
+  "Insert an ATX heading below the current line, never splitting it.
+Bound to `s-RET' (Cmd-Enter); markdown twin of
+`me/org-insert-headline-below'.  The level matches the enclosing
+heading.  On a heading the new sibling is inserted AFTER the whole
+section (body text + nested sub-headings), mirroring
+`org-insert-heading-respect-content'.  On a blank line the heading is
+placed ON that line."
+  (interactive)
+  (let ((prefix (me/markdown--heading-prefix)))
+    (cond
+     ;; On a heading: jump past the whole section (body + sub-headings)
+     ;; so the sibling lands below it, not between title and body.
+     ((markdown-heading-at-point)
+      (markdown-end-of-subtree t)
+      (insert "\n"))
+     ((me/markdown--blank-line-p)
+      (delete-region (line-beginning-position) (line-end-position)))
+     (t
+      (end-of-line)
+      (insert "\n")))
+    (insert prefix))
+  (meow-insert))
+
+(defun me/markdown-insert-heading-above ()
+  "Insert an ATX heading above the current line, never splitting it.
+Bound to `s-S-RET' (Cmd-Shift-Enter), the above-mirror of
+`me/markdown-insert-heading-below'.  The level matches the enclosing
+heading.  On a blank line the heading is placed ON that line."
+  (interactive)
+  (let ((prefix (me/markdown--heading-prefix)))
+    (cond
+     ((me/markdown--blank-line-p)
+      (delete-region (line-beginning-position) (line-end-position))
+      (insert prefix))
+     (t
+      (beginning-of-line)
+      (insert prefix "\n")
+      (forward-line -1)
+      (end-of-line))))
+  (meow-insert))
 
 (with-eval-after-load 'meow-command
   (advice-add 'meow-open-below :around #'me/markdown--meow-open-below-continue))
