@@ -86,6 +86,11 @@
 (global-set-key (kbd "s-i") #'me/half-page-up)
 (global-set-key (kbd "s-j") #'me/half-page-down)
 
+;; Cmd+up / Cmd+down jump to the top / bottom of the buffer.  Both push
+;; the mark, so `C-u C-SPC' jumps back to where point was.
+(global-set-key (kbd "s-<up>") #'beginning-of-buffer)
+(global-set-key (kbd "s-<down>") #'end-of-buffer)
+
 ;; Cmd+u / Cmd+o cycle to previous / next buffer, skipping `*Messages*'
 ;; (and anything else named in `me/cycle-skip-buffer-names').
 (defvar me/cycle-skip-buffer-names '("*Messages*")
@@ -622,7 +627,12 @@ Ends the current recording if one is in progress; otherwise starts one."
       ;; org link (me/s2-insert-clipboard-image, s2-storage.el). File/image
       ;; variant of the Cmd+v yank above; installed into every state map
       ;; for the same suppress-keymap reason.
-      (define-key map (kbd "s-V") #'me/s2-insert-clipboard-image))
+      (define-key map (kbd "s-V") #'me/s2-insert-clipboard-image)
+      ;; Cmd+up / Cmd+down: jump to top / bottom of the buffer (mirrors
+      ;; the global bindings near the top of this file); installed into
+      ;; every state map for the same reason as Cmd+c/x/v above.
+      (define-key map (kbd "s-<up>") #'beginning-of-buffer)
+      (define-key map (kbd "s-<down>") #'end-of-buffer))
     ;; Globe-f (H-f): same swallowing issue as Cmd+c/x/v above.
     (when (eq system-type 'darwin)
       (dolist (map (list meow-normal-state-keymap
