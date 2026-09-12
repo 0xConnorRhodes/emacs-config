@@ -77,11 +77,25 @@ override are caught so a broken override never breaks the base theme."
     ;; before any buffer renders.  Previously this was deferred via
     ;; `run-at-time', which failed to apply the override reliably during
     ;; interactive startup (org headings kept the base theme's colors).
-    (when-let ((override (my/--override-name-for theme)))
+    (when-let* ((override (my/--override-name-for theme)))
       (condition-case err
           (load-theme override t)
         (error
          (message "theme-setup: override %s failed: %s" override err))))))
+
+;; Emacs 31.1 made the stock `button' defface inherit `link', while this
+;; base theme sets `link :inherit button'. When `load-theme' sets the link
+;; face, the C face merger walks link→button; button is themed without an
+;; explicit :inherit, so the unspecified attribute falls back to the
+;; defface spec (:inherit link) and the merger signals "Face inheritance
+;; results in inheritance cycle: button" — aborting init at GUI startup
+;; (batch never realizes faces, so it loads clean).
+;; A face-override-spec set here survives every `face-spec-recalc' (it is
+;; applied after theme specs) and, being nil rather than unspecified,
+;; stops the fallback into the defface spec. Runs before any `load-theme'
+;; below, which is where the override theme can't help: the base theme
+;; load itself is what errors.
+(set-face-attribute 'button nil :inherit nil)
 
 (advice-add 'load-theme :around #'my/load-theme-with-overrides)
 
