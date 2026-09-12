@@ -25,7 +25,7 @@
 set -euo pipefail
 
 APP="${1:-/Applications/Emacs.app}"
-ENTITLEMENTS="${0:A:h}/emacs-mic-entitlements.plist"
+ENTITLEMENTS="$(cd "$(dirname "$0")" && pwd)/emacs-mic-entitlements.plist"
 KC_DIR="$HOME/Library/Keychains"
 KC="$KC_DIR/emacs-signer.keychain-db"
 PASS_FILE="$HOME/.config/emacs-signer-keychain-pass"   # low-secrecy: guards a local-only signing cert
@@ -38,7 +38,7 @@ command -v codesign >/dev/null || { echo "codesign not found"; exit 1; }
 [[ -d "$APP" ]] || { echo "Emacs.app not found at $APP"; exit 1; }
 [[ -f "$ENTITLEMENTS" ]] || { echo "entitlements plist not found at $ENTITLEMENTS"; exit 1; }
 
-mkdir -p "$KC_DIR" "$CERT_DIR" "${PASS_FILE:A:h}"
+mkdir -p "$KC_DIR" "$CERT_DIR" "$(dirname "$PASS_FILE")"
 
 # --- 1. ensure a self-signed code-signing identity exists -------------------
 
@@ -111,15 +111,16 @@ security find-identity -v -p codesigning "$KC" | grep -q emacs-signer \
 
 echo "==> signing nested executables + dylibs under $APP"
 # Executables in the bin*/ dirs and the helper tools.
+# ponytail: newline-delimited find output; paths under Emacs.app won't contain newlines
 find "$APP" -type f \( -name "emacs" -o -name "emacsclient" -o -name "ebrowse" \
-  -o -name "etags" -o -name "ctags" \) -print0 2>/dev/null \
-  | while IFS= read -r -d '' f; do
+  -o -name "etags" -o -name "ctags" \) 2>/dev/null \
+  | while IFS= read -r f; do
       codesign --force --sign "emacs-signer" --keychain "$KC" \
-        --options runtime --entitlements "$ENTITLEMENTS" "$f" 2>/dev/null && echo "    signed: ${f#$APP/}"
+        --options runtime --entitlements "$ENTITLEMENTS" "$f" 2>/dev/null && echo "    signed: ${f#"$APP"/}"
     done
 # All bundled dylibs.
-find "$APP" -type f -name "*.dylib" -print0 2>/dev/null \
-  | while IFS= read -r -d '' f; do
+find "$APP" -type f -name "*.dylib" 2>/dev/null \
+  | while IFS= read -r f; do
       codesign --force --sign "emacs-signer" --keychain "$KC" \
         --options runtime --entitlements "$ENTITLEMENTS" "$f" 2>/dev/null
     done
