@@ -1,4 +1,4 @@
-;;; early-init.el --- pre-init frame setup
+;;; early-init.el --- pre-init frame setup -*- lexical-binding: t; -*-
 ;;;
 ;;; This code gets interpreted before the emacs GUI loads.
 ;;; Good for basic visual options so the GUI doesn't flicker from default

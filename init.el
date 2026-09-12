@@ -1,4 +1,4 @@
-;;; init.el --- entry point
+;;; init.el --- entry point -*- lexical-binding: t; -*-
 ;;;
 ;;; Loads the package.el bootstrap + use-package setup, sets core editor UI/file
 ;;; defaults, then loads feature modules from lisp/ (org-setup, keybinds).
