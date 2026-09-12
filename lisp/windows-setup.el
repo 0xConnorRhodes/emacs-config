@@ -123,7 +123,7 @@ aren't disturbed."
 
 (defun me/select-returned-window (orig-fn &rest args)
   "Call ORIG-FN; if it returns a window, select it and clone to indirect."
-  (when-let ((win (apply orig-fn args)))
+  (when-let* ((win (apply orig-fn args)))
     (select-window win)
     (me/clone-to-indirect)
     win))

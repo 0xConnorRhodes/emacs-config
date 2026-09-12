@@ -20,9 +20,9 @@
 
 (defun me/restore-frame-state ()
   "Populate `initial-frame-alist' from the saved frame geometry."
-  (when-let ((params (me/load-frame-state)))
+  (when-let* ((params (me/load-frame-state)))
     (dolist (key '(left top width height))
-      (when-let ((cell (assq key params)))
+      (when-let* ((cell (assq key params)))
         (setf (alist-get key initial-frame-alist) (cdr cell))))))
 
 (defun me/save-frame-state ()
