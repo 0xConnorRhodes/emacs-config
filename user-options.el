@@ -55,7 +55,7 @@
 ;; Max devsessions the daemon runs at once.  Client-owned: Emacs upserts
 ;; this into the CouchDB `config' doc and devsessiond reads it live.  Flip
 ;; on the fly with `me/devsession-set-concurrency' (SPC d l).
-(customize-set-variable 'me-devsession-max-concurrent 5)
+(customize-set-variable 'me-devsession-max-concurrent 10)
 
 ;; Model for chat-with-file (SPC a f), the local pi side panel.  Same
 ;; provider/id form as above; nil lets pi pick its configured default.
