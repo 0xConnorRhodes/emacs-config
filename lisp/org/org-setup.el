@@ -336,9 +336,11 @@ trouble — refuse to create it here."
 (declare-function org-end-of-subtree "org")
 (declare-function org-return         "org")
 (declare-function org-promote-subtree "org")
+(declare-function org-open-at-point "ol")
 ;; `meow-insert' declared above for `me/new-task'.
 (defvar org-list-full-item-re)
 (defvar org-mode-map)
+(defvar org-link-frame-setup)
 
 (defun me/org--beginning-of-item-after-bullet ()
   "Return position immediately after the current item's bullet/checkbox.
@@ -707,6 +709,17 @@ top-level items\=') are swallowed so repeated tapping just stops."
    (t
     (call-interactively #'org-shifttab))))
 
+(defun me/org-open-at-point-same-window ()
+  "Like `org-open-at-point' but open file links in the CURRENT window.
+Stock `C-c C-o' (and mouse clicks) keep org's default of a new
+window/split; this is the same-window counterpart, bound to `C-c C-O'
+(Ctrl+Shift+O, bound in both GUI event spellings -- see the keymap
+comments below).  Temporarily rebinds `org-link-frame-setup' for file links
+to plain `find-file' for the duration of the single open."
+  (interactive)
+  (let ((org-link-frame-setup '((file . find-file))))
+    (org-open-at-point)))
+
 (with-eval-after-load 'org
   (require 'org-list)
   ;; Cmd-Enter / Cmd-Shift-Enter -> always a `*' headline (below / above).
@@ -732,6 +745,18 @@ top-level items\=') are swallowed so repeated tapping just stops."
   ;; `org-shifttab' (some terminals/GUIs deliver one spelling, some the
   ;; other) and TAB in several spellings to `org-cycle', so every variant
   ;; is overridden.
+  ;; `C-c C-O' (Ctrl+Shift+O) -> open the link at point in the CURRENT
+  ;; window; `C-c C-o' stays stock (`org-open-at-point', another window).
+  ;; NOTE: `(kbd "C-c C-O")' is NOT Ctrl+Shift+O -- kbd folds case on
+  ;; control characters, so it equals (kbd "C-c C-o") and would silently
+  ;; CLOBBER stock link opening (this exact bug shipped once).  GUI ports
+  ;; deliver Ctrl+Shift+letter in one of two spellings: shift folded into
+  ;; the uppercase char `(control ?O)' (NS/macOS), or an explicit shift
+  ;; modifier `C-S-o' (X11/terminal-ish).  Bind BOTH; neither equals [3 15].
+  (define-key org-mode-map (vector ?\C-c (list 'control ?O))
+              #'me/org-open-at-point-same-window)
+  (define-key org-mode-map (kbd "C-c C-S-o")
+              #'me/org-open-at-point-same-window)
   (define-key org-mode-map (kbd "TAB")       #'me/org-tab-dwim)
   (define-key org-mode-map (kbd "<tab>")     #'me/org-tab-dwim)
   (define-key org-mode-map (kbd "<backtab>") #'me/org-shifttab-dwim)
