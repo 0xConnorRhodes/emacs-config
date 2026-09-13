@@ -210,22 +210,34 @@ inside quotes stays literal, `$HOME' still expands."
   "Process object of the dedicated `et -N -r' emacsclient tunnel, or nil.
 See `me/ghostel-ensure-tunnel'.")
 
+(defun me/ghostel-tunnel-up-p (host)
+  "Non-nil when HOST's loopback already listens on the emacsclient port.
+A listener there is usable no matter who owns it: our own `et -N -r'
+child, or one orphaned by a previous Emacs session — either forwards
+to this machine's port 63128, which is whichever Emacs currently runs
+the server.  (`et -N' can outlive its Emacs; Emacs kills async children
+on ordinary exit, but a killed/crashed Emacs orphans them.)  And a
+second `-r' on a port etserver already listens on hits the STFATAL
+tried-to-listen-twice abort in TcpSocketHandler::listen (ET 6.2.11,
+still on master) — the whole etserver SIGABRTs, killing every session:
+the first-`SPC d m'-after-Emacs-start hang.  So the remote
+port is the single source of truth, not `process-live-p'."
+  (zerop (call-process "ssh" nil nil nil host "sh" "-c"
+                       (format "ss -H -tln 'sport = :%d' | grep -q ."
+                               me/ghostel-emacsclient-port))))
+
 (defun me/ghostel-ensure-tunnel (host)
-  "Make sure a dedicated no-terminal ET connection to HOST carries the tunnel.
-`et -N -r' (ssh -R semantics: etserver listens on HOST's loopback,
-forwarded back here) as its own process, owned by this Emacs — not
-attached to any terminal buffer.  A buffer-attached `-r' strands `e'
-whenever its tunnel-owning session closes while others live on; and
-`me/ghostel-et' must never pass `-r' unconditionally: a second
-concurrent `-r' on a port etserver already listens on hits the
-STFATAL tried-to-listen-twice abort in TcpSocketHandler::listen (ET
-6.2.11, still on master) — the root etserver SIGABRTs, killing every
-session.  A live-check on our own child process is race-free (single
-threaded Emacs) and correct (Emacs kills async children on exit, so
-the tunnel dies with this Emacs).  emacsclient reports a failed hop
-plainly if the tunnel is down between restarts."
-  (unless (and me/ghostel--tunnel-proc
+  "Ensure a usable emacsclient tunnel to HOST exists (probe before spawn).
+When no listener answers on HOST's side, any child of ours is stale
+(hung, or its connection died with an etserver restart) — kill it and
+spawn a fresh `et -N -r'.  Single-threaded Emacs makes probe-then-spawn
+atomic against our own `SPC d m'; the only remaining double-`-r' path
+is another Emacs instance doing the same probe in the same ~200 ms
+window — vanishingly rare, and documented in the learning note."
+  (unless (me/ghostel-tunnel-up-p host)
+    (when (and me/ghostel--tunnel-proc
                (process-live-p me/ghostel--tunnel-proc))
+      (delete-process me/ghostel--tunnel-proc))
     (setq me/ghostel--tunnel-proc
           (start-process "et-emacsclient-tunnel" nil
                          "et" "-p" me/ghostel-et-port
