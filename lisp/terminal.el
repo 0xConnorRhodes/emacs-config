@@ -206,6 +206,20 @@ inside quotes stays literal, `$HOME' still expands."
       (concat "$HOME" (shell-quote-argument (substring dir 1)))
     (shell-quote-argument dir)))
 
+(defun me/ghostel-tunnel-up-p (host)
+  "Non-nil when HOST's loopback already listens on the emacsclient port.
+That means an earlier ET session's `-r' reverse tunnel is still alive —
+any connection to it forwards through that session, so `e' works
+regardless of which buffer brought the tunnel up.  ET 6.2.11 has no fix
+for this upstream: a second concurrent `-r' on a port etserver already
+listens on hits the STFATAL tried-to-listen-twice abort in
+TcpSocketHandler::listen — the whole etserver aborts (SIGABRT, core
+dump), killing EVERY session, and systemd's restart backoff then eats
+plain connections too.  Probe first; skip `-r' when a tunnel exists."
+  (zerop (call-process "ssh" nil nil nil host "sh" "-c"
+                       (format "ss -H -tln 'sport = :%d' | grep -q ."
+                               me/ghostel-emacsclient-port))))
+
 (defun me/ghostel-et (host dir &optional buf-name)
   "Open a fresh Ghostel buffer running Eternal Terminal to HOST in DIR.
 `me/ghostel-mainframe' with parameters, so `me/ghostel-here' can reach
@@ -215,24 +229,28 @@ the session open afterwards instead of appending `; exit' (the default
 for `-c').  The `et' client itself always runs on this machine —
 `me/ghostel-local-exec' pins `default-directory' local.
 Also dials `-r' (reverse tunnel for remote `e', see
-`me/ghostel-emacsclient-port') and pushes the server file to HOST first."
+`me/ghostel-emacsclient-port') unless one already exists on HOST
+(`me/ghostel-tunnel-up-p' — a second `-r' on the same port aborts
+etserver), and pushes the server file to HOST first."
   (me/ghostel-push-server-file host)
+  (let ((tunnel (unless (me/ghostel-tunnel-up-p host)
+                  ;; Reverse tunnel (ssh -R semantics): the listener opens
+                  ;; on HOST's loopback, forwarded here.  Only dialed when
+                  ;; no tunnel exists yet — see `me/ghostel-tunnel-up-p'
+                  ;; for why a second `-r' on the same port is fatal to
+                  ;; etserver.
+                  (list "-r" (format "%d:%d"
+                                      me/ghostel-emacsclient-port
+                                      me/ghostel-emacsclient-port)))))
   (me/ghostel-local-exec (or buf-name (format "*et %s*" host)) "et"
-                         (list "-p" me/ghostel-et-port
-                               ;; Reverse tunnel (ssh -R semantics): the
-                               ;; listener opens on HOST's loopback, forwarded
-                               ;; here — this is what remote `e' connects
-                               ;; through.  ponytail: fixed port — a second
-                               ;; concurrent ET session fails to bind it; if
-                               ;; `e' stops connecting, close other sessions.
-                               "-r" (format "%d:%d"
-                                           me/ghostel-emacsclient-port
-                                           me/ghostel-emacsclient-port)
-                               "-c" (concat "cd "
-                                            (me/ghostel--et-cd-arg
-                                             (or dir "~")))
-                               "-e"
-                               host)))
+                         (append
+                          (list "-p" me/ghostel-et-port)
+                          tunnel
+                          (list "-c" (concat "cd "
+                                             (me/ghostel--et-cd-arg
+                                              (or dir "~")))
+                                "-e"
+                                host)))))
 
 (defun me/eshell-here ()
   "Open a fresh Eshell in this buffer's `default-directory'.
