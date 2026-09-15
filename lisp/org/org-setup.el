@@ -61,13 +61,6 @@ Idempotent and cheap (~1-2 ms); called before each agenda command."
 Pass-through `:before' advice; ignores its arguments."
   (me/refresh-org-agenda-files))
 
-(defun me/agenda ()
-  "Open the agenda day view directly -- the dispatcher's `a' entry,
-without stopping at the dispatcher menu (old path: `SPC m a' then `a').
-Bound to `SPC m s'."
-  (interactive)
-  (org-agenda nil "a"))
-
 (use-package org
   :ensure nil
   :custom
