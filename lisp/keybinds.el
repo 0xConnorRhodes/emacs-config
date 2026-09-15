@@ -564,9 +564,9 @@ Ends the current recording if one is in progress; otherwise starts one."
         ;; the default app).
         '("i h" . browsel-gemini-send)
         '("C" . org-capture)
-       ;; SPC m -- notes + org TODO.  `s' opens the agenda day view
-       ;; directly (me/agenda; skips the dispatcher -- used to be `m a'
-       ;; then `a' inside it).  `t' changes the headline TODO state via
+       ;; SPC m -- notes + org TODO.  `s' opens Org's agenda dispatcher
+       ;; menu (day view, TODO list, tags view, ...).  `t' changes the
+       ;; headline TODO state via
        ;; Org's single-key fast-selection menu (doom-style; see
        ;; `me/org-todo'), in org buffers AND the org agenda:
        ;; `mt t' = TODO, `mt d' = DONE.
@@ -576,7 +576,7 @@ Ends the current recording if one is in progress; otherwise starts one."
        '("m m" . me/new-quick-note)
        '("m e" . me/new-task)
        '("m d" . me/daily-note)
-       '("m s" . me/agenda)
+       '("m s" . org-agenda)
       '("e w" . eww))
 
   ;; Motion keys from https://joshblais.com/blog/meow-in-emacs/
