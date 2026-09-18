@@ -83,7 +83,8 @@ be `et' targets (and ssh aliases) reachable from this machine."
 ;;     ET (not ssh -R) because ET sessions survive lid closes; et's
 ;;     fragile `-r' is fenced by a two-stage probe (`me/ghostel-
 ;;     tunnel-state': ss bind-check + timed emacsclient round-trip)
-;;     that never lets `-r' land on a held port;
+;;     that never lets `-r' land on a live held port (a leaked zombie
+;;     listener is recovered by a confirmed etserver abort+restart).
 ;;   * it also pushes the TCP server file to the remote
 ;;     (`~/.emacs-server-remote'), which remote emacsclient uses to
 ;;     authenticate (contents: `127.0.0.1:PORT PID\nAUTH-KEY' — valid
@@ -227,9 +228,10 @@ bound) is safe to spawn `et -N -r' onto.  `dead' (bound but silent —
 a zombie listener etserver leaked when the tunnel-owning connection
 wedged, observed on ET 6.2.11; a bare TCP connect cannot detect this,
 the kernel handshakes into the accept queue regardless — that is how
-`e' black-holed) must be reported, never dialed around: `-r' onto a
-held port STFATALs etserver.  `unknown' = the probe ssh itself failed
-(network down): spawn nothing.  All remote sh (dash): no bashisms."
+`e' black-holed) has only one cure: an etserver restart — done via a
+confirmed controlled abort (see `me/ghostel-ensure-tunnel').
+`unknown' = the probe ssh itself failed (network down): spawn nothing.
+All remote sh (dash): no bashisms."
   (let ((buf (generate-new-buffer " *tunnel-probe*")))
     (unwind-protect
         (let ((script
@@ -263,24 +265,64 @@ fragile `-r': never spawn onto a held port — double-listen STFATALs
 `TcpSocketHandler::listen' and aborts the whole etserver, and
 orphaned `et -N' children (which outlive their Emacs and keep serving
 fine) make a held port the common case after an Emacs restart.  A
-bound-but-dead zombie listener is reported instead of dialed around.
+bound-but-dead zombie listener (etserver leaked its listener-map entry
+when the tunnel-owning connection wedged) is only cleared by an
+etserver restart — recovered on request by dialing `-r' onto the held
+port once, which STFATAL-aborts etserver and lets systemd restart it.
 When free, any child of ours is stale — kill it, spawn fresh."
   (pcase (me/ghostel-tunnel-state host)
     ((or 'up 'unknown) nil)
-    ('free
-     (when (and me/ghostel--tunnel-proc
-               (process-live-p me/ghostel--tunnel-proc))
-       (delete-process me/ghostel--tunnel-proc))
-     (setq me/ghostel--tunnel-proc
-           (start-process "emacsclient-tunnel" nil
-                          "et" "-p" me/ghostel-et-port "-N"
-                          "-r" (format "%d:%d"
-                                       me/ghostel-emacsclient-port
-                                       me/ghostel-emacsclient-port)
-                          host)))
+    ('free (me/ghostel--spawn-tunnel host))
     ('dead
-     (message "emacsclient tunnel on %s:%d is bound but answers nothing — etserver leaked a zombie listener; e/d stay broken until etserver restarts"
-              host me/ghostel-emacsclient-port))))
+     (when (y-or-n-p
+            (format "Tunnel port %d is wedged (etserver zombie listener). \
+Restart etserver via controlled abort?  Live ET sessions drop ~2s. "
+                    me/ghostel-emacsclient-port))
+       (setq me/ghostel--tunnel-proc
+             (start-process "emacsclient-tunnel-abort" nil
+                            "et" "-p" me/ghostel-et-port "-N"
+                            "-r" (format "%d:%d"
+                                         me/ghostel-emacsclient-port
+                                         me/ghostel-emacsclient-port)
+                            host))
+       ;; `-r' onto the held port hits TcpSocketHandler::listen's
+       ;; "Tried to listen twice" STFATAL in the root etserver process;
+       ;; systemd (Type=simple, Restart=on-failure) restarts it within
+       ;; a second with a fresh listener map.  Poll until 63129 is no
+       ;; longer bound (etserver down = port released).
+       (let ((deadline (+ (float-time) 20)) state)
+         (while (and (< (float-time) deadline)
+                     (eq (setq state (progn (sleep-for 1)
+                                            (me/ghostel-tunnel-state host)))
+                         'dead)))
+         (cond ((eq state 'free)
+                (sleep-for 2)   ; etserver is back; give its listener a beat
+                (me/ghostel--spawn-tunnel host)
+                (if (eq (me/ghostel-tunnel-state host) 'up)
+                    (message "etserver restarted; emacsclient tunnel up on %s:%d"
+                             host me/ghostel-emacsclient-port)
+                  (message "etserver restarted but tunnel is not up yet; run SPC d m again")))
+               ((eq state 'up)
+                (message "etserver restarted; tunnel on %s:%d already serving"
+                         host me/ghostel-emacsclient-port))
+               (t
+                (message "etserver did not recover; run: sudo systemctl restart eternal-terminal"))))))))
+
+(defun me/ghostel--spawn-tunnel (host)
+  "Kill any stale tunnel child of ours and spawn a fresh `et -N -r' to HOST.
+Only safe when the remote port is actually free (`me/ghostel-tunnel-state'
+said `free') — a `-r' onto a held port STFATALs etserver (the deliberate
+exception is the zombie recovery in `me/ghostel-ensure-tunnel')."
+  (when (and me/ghostel--tunnel-proc
+             (process-live-p me/ghostel--tunnel-proc))
+    (delete-process me/ghostel--tunnel-proc))
+  (setq me/ghostel--tunnel-proc
+        (start-process "emacsclient-tunnel" nil
+                       "et" "-p" me/ghostel-et-port "-N"
+                       "-r" (format "%d:%d"
+                                    me/ghostel-emacsclient-port
+                                    me/ghostel-emacsclient-port)
+                       host)))
 
 (defun me/ghostel-et (host dir &optional buf-name)
   "Open a fresh Ghostel buffer running Eternal Terminal to HOST in DIR.
