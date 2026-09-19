@@ -81,11 +81,15 @@ be `et' targets (and ssh aliases) reachable from this machine."
 ;;     dedicated `et -N -r' child connection up — the listener opens on
 ;;     the REMOTE loopback, forwarded back to this machine's loopback.
 ;;     ET (not ssh -R) because ET sessions survive lid closes; et's
-;;     fragile `-r' is fenced by a two-stage probe (`me/ghostel-
-;;     tunnel-state': ss bind-check + timed emacsclient round-trip)
-;;     that never lets `-r' land on a live held port (a leaked etserver
-;;     listener is recovered by a controlled abort+restart; a foreign
-;;     holder like a stale `ssh -R' is diagnosed in the message).
+;;     fragile `-r' is fenced: `SPC d m' only runs a cheap ssh `ss'
+;;     bind-check and spawns onto a free port — hands off when bound
+;;     (a live tunnel serves; `-r' onto etserver's own listener aborts
+;;     it).  Verification/repair is deferred to an async health check
+;;     (`me/ghostel--check-tunnel-health') that runs while this Emacs
+;;     is idle.  ASYNC IS LOAD-BEARING: the probe's emacsclient
+;;     round-trip is answered by THIS Emacs, so a synchronous probe
+;;     (call-process ssh) blocks the very event loop that must answer
+;;     it and can never report `up'.
 ;;   * it also pushes the TCP server file to the remote
 ;;     (`~/.emacs-server-remote'), which remote emacsclient uses to
 ;;     authenticate (contents: `127.0.0.1:PORT PID\nAUTH-KEY' — valid
@@ -218,112 +222,31 @@ inside quotes stays literal, `$HOME' still expands."
   "Process object of the dedicated `et -N -r' emacsclient tunnel, or nil.
 See `me/ghostel-ensure-tunnel'.")
 
-(defun me/ghostel-tunnel-state (host)
-  "Probe HOST's emacsclient tunnel and report: `up', `free', `dead' or `unknown'.
-Two stages over one ssh: (1) `ss' — is anything bound on the port at
-all; (2) if bound, a timed `emacsclient -e' round-trip through the
-whole chain (tunnel accept, forward, local server, auth).  `up' means
-a working tunnel — ours or an orphan\'s, both fine: either forwards to
-local PORT, whichever Emacs currently runs the server.  `free' (not
-bound) is safe to spawn `et -N -r' onto.  `dead' (bound but silent —
-a zombie listener etserver leaked when the tunnel-owning connection
-wedged, observed on ET 6.2.11; a bare TCP connect cannot detect this,
-the kernel handshakes into the accept queue regardless — that is how
-`e' black-holed) gets one fast recovery attempt (a controlled etserver
-abort + re-spawn, see `me/ghostel-ensure-tunnel'); if the port stays
-bound, a non-ET listener holds it and the message says how to find it.
-`unknown' = the probe ssh itself failed (network down): spawn nothing.
-All remote sh (dash): no bashisms."
-  (let ((buf (generate-new-buffer " *tunnel-probe*")))
-    (unwind-protect
-        (let ((script
-               (format
-                "if ss -H -tln 'sport = :%d' | grep -q .; then timeout 4 emacsclient -n -f ~/.emacs-server-remote -e 1 >/dev/null 2>&1 && echo up || echo dead; else echo free; fi"
-                me/ghostel-emacsclient-port)))
-          (if (zerop (call-process
-                  "ssh" nil buf nil host
-                  ;; ssh joins its args with spaces and the remote login
-                  ;; shell re-parses them, so the script must arrive as
-                  ;; ONE shell-quoted argument to the inner `sh -c'
-                  ;; (unquoted, `sh -c' runs just the first word and the
-                  ;; rest leaks into the outer shell — the original
-                  ;; false-positive probe bug).
-                  (concat "sh -c " (shell-quote-argument script))))
-              (pcase (with-current-buffer buf (buffer-string))
-                ((pred (string-match-p "\\`up")) 'up)
-                ((pred (string-match-p "\\`free")) 'free)
-                ((pred (string-match-p "\\`dead")) 'dead)
-                (_ 'unknown))
-            'unknown))
-      (kill-buffer buf))))
-
-(defun me/ghostel-ensure-tunnel (host)
-  "Ensure a usable ET-carried emacsclient tunnel to HOST (probe, then spawn).
-The tunnel is a dedicated `et -N -r' child — ET, not ssh, because ET
-sessions survive laptop lid closes / network changes (a core
-requirement); an ssh -R tunnel dies with every sleep and would only
-self-heal on the next `SPC d m'.  Guard rails around ET 6.2.11's
-fragile `-r': never spawn onto a held port — double-listen STFATALs
-`TcpSocketHandler::listen' and aborts the whole etserver, and
-orphaned `et -N' children (which outlive their Emacs and keep serving
-fine) make a held port the common case after an Emacs restart.  A
-bound-but-dead port gets one fast recovery attempt: a `-r' abort dial
-(either clears a leaked etserver map entry or is a graceful no-op) and
-re-spawn with verification.  If the port stays bound the holder is a
-non-ET listener (stale `ssh -R' left by an old config — happened) and
-the message says where to look."
-  (pcase (me/ghostel-tunnel-state host)
-    ((or 'up 'unknown) nil)
-    ('free (me/ghostel--spawn-tunnel host))
-    ('dead
-     (setq me/ghostel--tunnel-proc
-           (start-process "emacsclient-tunnel-abort" nil
-                          "et" "-p" me/ghostel-et-port "-N"
-                          "-r" (format "%d:%d"
-                                       me/ghostel-emacsclient-port
-                                       me/ghostel-emacsclient-port)
-                          host))
-     ;; `-r' onto a port held by etserver's own map STFATALs
-     ;; TcpSocketHandler::listen and systemd restarts it (~1s); onto a
-     ;; foreign holder (stale `ssh -R') etserver refuses gracefully and
-     ;; nothing changes — so no prompt, and don't dawdle: poll the
-     ;; cheap bind-only check, not the 4s emacsclient round-trip.
-     (let ((deadline (+ (float-time) 8)) freed)
-       (while (and (< (float-time) deadline)
-                   (progn (sleep-for 0.5)
-                          (setq freed (not (me/ghostel--port-bound-p host))))))
-       (if (not freed)
-           (message "Tunnel port %d held by a non-ET listener (stale `ssh -R'?). \
-On the host: sudo ss -tlnp sport = :%d; kill the client that opened it."
-                    me/ghostel-emacsclient-port me/ghostel-emacsclient-port)
-         (sleep-for 1)             ; let the etserver restart finish
-         (catch 'done
-           (dotimes (_ 3)
-             (me/ghostel--spawn-tunnel host)
-             (when (eq (me/ghostel-tunnel-state host) 'up)
-               (message "etserver restarted; emacsclient tunnel up on %s:%d"
-                        host me/ghostel-emacsclient-port)
-               (throw 'done t))
-             (sleep-for 1))
-           (message "etserver restarted but tunnel not verified; run SPC d m again")))))))
+(defvar me/ghostel--health-timer nil
+  "Idle timer backing the deferred tunnel health check.
+See `me/ghostel-ensure-tunnel'.")
 
 (defun me/ghostel--port-bound-p (host)
   "Return non-nil when HOST binds `me/ghostel-emacsclient-port'.
-Bind check only (no emacsclient round-trip) — cheap enough to poll
-while waiting for an etserver restart.  ssh failure reports nil (not
-bound), same ceiling as `me/ghostel-tunnel-state' returning `unknown'."
+Bind check only (no emacsclient round-trip) — cheap enough for `SPC
+d m' and for polling during a restart.  ssh failure reports nil (not
+bound): the spawn attempt that may follow is harmless (et just fails
+to connect when the network is down)."
   (let ((script (format "ss -H -tln 'sport = :%d' | grep -q ."
                         me/ghostel-emacsclient-port)))
     (zerop (call-process "ssh" nil nil nil host
-                         ;; One shell-quoted argument — see
-                         ;; `me/ghostel-tunnel-state'.
+                         ;; One shell-quoted argument — ssh joins its
+                         ;; args with spaces and the remote login shell
+                         ;; re-parses them (the original false-positive
+                         ;; probe bug).
                          (concat "sh -c " (shell-quote-argument script))))))
 
 (defun me/ghostel--spawn-tunnel (host)
   "Kill any stale tunnel child of ours and spawn a fresh `et -N -r' to HOST.
-Only safe when the remote port is actually free (`me/ghostel-tunnel-state'
-said `free') — a `-r' onto a held port STFATALs etserver (the deliberate
-exception is the zombie recovery in `me/ghostel-ensure-tunnel')."
+Only safe when the remote port is actually free
+(`me/ghostel--port-bound-p' said nil) — a `-r' onto etserver's own
+listener STFATAL-aborts it (the deliberate exception is the zombie
+recovery in `me/ghostel--check-tunnel-health')."
   (when (and me/ghostel--tunnel-proc
              (process-live-p me/ghostel--tunnel-proc))
     (delete-process me/ghostel--tunnel-proc))
@@ -334,6 +257,90 @@ exception is the zombie recovery in `me/ghostel-ensure-tunnel')."
                                     me/ghostel-emacsclient-port
                                     me/ghostel-emacsclient-port)
                        host)))
+
+(defun me/ghostel--schedule-tunnel-health (host)
+  "(Re)schedule the deferred tunnel health check for HOST."
+  (when me/ghostel--health-timer
+    (cancel-timer me/ghostel--health-timer))
+  (setq me/ghostel--health-timer
+        (run-with-idle-timer 5 nil #'me/ghostel--check-tunnel-health host)))
+
+(defun me/ghostel-ensure-tunnel (host)
+  "Ensure a usable ET-carried emacsclient tunnel to HOST (probe, then spawn).
+The tunnel is a dedicated `et -N -r' child — ET, not ssh, because ET
+sessions survive laptop lid closes / network changes (a core
+requirement).  Guard rails around ET 6.2.11's fragile `-r': never
+spawn onto a held port — double-listen STFATALs
+`TcpSocketHandler::listen' and aborts the whole etserver — and orphan
+children (which outlive their Emacs and keep serving fine) make a
+held port the common case after an Emacs restart.  So: one cheap ssh
+`ss' check; spawn only onto a genuinely free port, hands off when
+bound.  Verification/repair is deferred to an idle-time ASYNC health
+check (`me/ghostel--check-tunnel-health') — never done here, because
+this function runs from `SPC d m' inside a `call-process': the probe
+round-trip is answered by THIS Emacs and call-process blocks the
+event loop that must answer it, so any synchronous round-trip from
+here reports a false `dead' on a perfectly healthy tunnel."
+  (unless (me/ghostel--port-bound-p host)
+    (me/ghostel--spawn-tunnel host))
+  (me/ghostel--schedule-tunnel-health host))
+
+(defun me/ghostel--check-tunnel-health (host)
+  "Two-stage probe of HOST's tunnel; repair when dead.  Runs async.
+The probe round-trip is answered by THIS Emacs, so it only works
+while the event loop is free: the ssh runs via `start-process' from
+an idle timer and this Emacs sits idle for its duration.  (A
+synchronous version — `call-process' ssh — deadlocks against itself
+and always reports `dead'; that bug shipped once.)  States: `up' —
+tunnel serves (ours or an orphan's), nothing to do; `free' — nothing
+bound, spawn; `dead' — bound but silent: one controlled `-r' abort
+dial (clears a leaked etserver map entry via its known double-listen
+STFATAL + systemd restart; against a foreign holder like a stale
+`ssh -R' it is a graceful no-op), then re-spawn when the port freed.
+All remote sh (dash): no bashisms."
+  (let ((buf (generate-new-buffer " *tunnel-health*"))
+        (script
+         (format
+          "if ss -H -tln 'sport = :%d' | grep -q .; then timeout 4 emacsclient -n -f ~/.emacs-server-remote -e 1 >/dev/null 2>&1 && echo up || echo dead; else echo free; fi"
+          me/ghostel-emacsclient-port)))
+    (set-process-sentinel
+     (start-process "tunnel-health" buf "ssh" host
+                    ;; One shell-quoted argument — see
+                    ;; `me/ghostel--port-bound-p'.
+                    (concat "sh -c " (shell-quote-argument script)))
+     (lambda (proc _event)
+       (when (memq (process-status proc) '(exit signal))
+         (let ((out (with-current-buffer (process-buffer proc)
+                      (buffer-string))))
+           (kill-buffer (process-buffer proc))
+           ;; The state is the LAST token: ssh warnings may precede it
+           ;; in the buffer (stderr merges in).
+           (pcase (and (string-match "\\(up\\|dead\\|free\\)\\s-*$" out)
+                       (match-string 1 out))
+             ((or "up" "unknown") nil)
+             ("free" (me/ghostel--spawn-tunnel host))
+             ("dead"
+              (setq me/ghostel--tunnel-proc
+                    (start-process "emacsclient-tunnel-abort" nil
+                                   "et" "-p" me/ghostel-et-port "-N"
+                                   "-r" (format "%d:%d"
+                                                me/ghostel-emacsclient-port
+                                                me/ghostel-emacsclient-port)
+                                   host))
+              (let ((deadline (+ (float-time) 8)) freed)
+                (while (and (< (float-time) deadline)
+                            (progn (sleep-for 0.5)
+                                   (setq freed
+                                         (not (me/ghostel--port-bound-p
+                                               host))))))
+                (if (not freed)
+                    (message "Tunnel port %d held by a non-ET listener (stale `ssh -R'?). \
+On the host: sudo ss -tlnp sport = :%d; kill the client that opened it."
+                             me/ghostel-emacsclient-port
+                             me/ghostel-emacsclient-port)
+                  (sleep-for 1)      ; let the etserver restart finish
+                  (me/ghostel--spawn-tunnel host)
+                  (message "etserver tunnel port was wedged; aborted and respawned the tunnel to %s" host)))))))))))
 
 (defun me/ghostel-et (host dir &optional buf-name)
   "Open a fresh Ghostel buffer running Eternal Terminal to HOST in DIR.
