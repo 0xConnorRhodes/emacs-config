@@ -30,8 +30,14 @@
 ;;;
 ;;; In a chat buffer (`chat-with-file-thread-mode'):
 ;;;   C-c C-c  send the prompt      C-c C-k  abort the current turn
-;;;   C-c C-n  new conversation     C-c C-r  revert the target file
+;;;   C-c C-n  new conversation     C-c C-r  force-sync the target
 ;;;   M-p / M-n  input history
+;;;
+;;; Narrowed buffers (e.g. `org-narrow-to-subtree', or an indirect buffer
+;;; narrowed to a tree) run in subtree mode: the narrowed text is extracted
+;;; to a scratch file, the agent edits only that scratch file, and a poll
+;;; timer splices its edits back into the original narrowed region while the
+;;; agent works — so live edits show up inside the narrowed view.
 ;;;
 ;;; Locality note: only the `pi' harness is driven locally today (the reference
 ;;; RPC adapter). The configured harness is read from the agent folder's
@@ -100,7 +106,30 @@ panel never hangs at `generating…' forever. Nil disables the watchdog."
   "Absolute path of the agent folder used as the pi process cwd.")
 
 (defvar-local me/cwf--file nil
-  "Absolute path of the file this chat is about (captured at launch).")
+  "Absolute path of the file this chat is about (captured at launch).
+In narrow mode this is the scratch file, not the real file (see
+`me/cwf--origin').")
+
+(defvar-local me/cwf--origin nil
+  "Real file behind a narrowed-region chat, nil in whole-file mode.
+When set, `me/cwf--file' is a scratch file holding just the narrowed text
+and edits are spliced back into `me/cwf--target-buf'.")
+
+(defvar-local me/cwf--target-buf nil
+  "Buffer whose narrowed region is being edited (narrow mode).")
+
+(defvar-local me/cwf--rstart nil
+  "Marker at the region start in `me/cwf--target-buf' (narrow mode).")
+
+(defvar-local me/cwf--rend nil
+  "Marker at the region end in `me/cwf--target-buf' (narrow mode).")
+
+(defvar-local me/cwf--last-splice nil
+  "Region text as last written to / spliced from the scratch file.
+Lets sync skip no-ops and detect Emacs-side edits between splices.")
+
+(defvar-local me/cwf--sync-timer nil
+  "Poll timer pushing scratch-file edits into the region (narrow mode).")
 
 (defvar-local me/cwf--proc nil
   "The local pi RPC process, or nil.")
@@ -400,6 +429,7 @@ keep reasoning out of the body."
         me/cwf--acc-tools nil
         me/cwf--generating nil)
   (me/cwf--watchdog-cancel)
+  (me/cwf--sync-cancel)
   (me/cwf--render)
   (me/cwf--revert-file))
 
@@ -429,8 +459,15 @@ boundary char), so without it this very function would signal
 (defun me/cwf--compose-first (text)
   "Prepend the target-file preamble to the first message of a conversation."
   (concat
-   (format "We are working on the file at this absolute path:\n  %s\n"
-           me/cwf--file)
+   (if me/cwf--origin
+       (format (concat "We are working on a single narrowed section of:\n  %s\n"
+                       "That section lives alone in this scratch file:\n  %s\n"
+                       "Edit the scratch file in place — it IS the section.\n"
+                       "Do not edit %s; scratch edits are spliced back into my\n"
+                       "buffer automatically. Reply concisely.\n")
+               me/cwf--origin me/cwf--file me/cwf--origin)
+     (format "We are working on the file at this absolute path:\n  %s\n"
+             me/cwf--file))
    "Read it with your tools to see its current contents, and edit it in place when I ask. Reply concisely.\n"
    "\n---\n\n"
    text))
@@ -448,6 +485,9 @@ boundary char), so without it this very function would signal
   (setq me/cwf--generating t
         me/cwf--acc-text nil
         me/cwf--acc-tools nil)
+  ;; Live sync: push agent edits of the scratch file into the narrowed
+  ;; region while the turn runs (no-op in whole-file mode).
+  (me/cwf--sync-arm)
   ;; The prompt text was consumed into `me/cwf--messages'; clear the editable
   ;; region before render so render does not restore it as the next prompt.
   (let ((inhibit-read-only t))
@@ -502,6 +542,7 @@ content. The file path is injected into the first message of each conversation."
         me/cwf--messages nil
         me/cwf--context-injected nil)
   (me/cwf--watchdog-cancel)
+  (me/cwf--sync-cancel)
   (me/cwf--render)
   (when (and me/cwf--proc (process-live-p me/cwf--proc))
     (me/cwf--command
@@ -513,36 +554,145 @@ content. The file path is injected into the first message of each conversation."
 ;;; --- target-file sync ----------------------------------------------------
 
 (defun me/cwf--save-target ()
-  "Save the target buffer if modified, so the agent reads current content."
-  (let ((buf (and me/cwf--file (find-buffer-visiting me/cwf--file))))
-    (when (and buf (buffer-modified-p buf))
-      (with-current-buffer buf (save-buffer))
-      (message "chat-with-file: saved %s before sending"
-               (file-name-nondirectory me/cwf--file)))))
+  "Make the agent's view current before a turn.
+Whole-file mode: save the target buffer if modified so the agent reads
+current content. Narrow mode: write the region's current text to the
+scratch file — the user's Emacs-side edits win between turns."
+  (if me/cwf--origin
+      (or (me/cwf--region-to-file)
+          (user-error "Narrowed region is no longer accessible; widen and retry"))
+    (let ((buf (and me/cwf--file (find-buffer-visiting me/cwf--file))))
+      (when (and buf (buffer-modified-p buf))
+        (with-current-buffer buf (save-buffer))
+        (message "chat-with-file: saved %s before sending"
+                 (file-name-nondirectory me/cwf--file))))))
 
-(defun me/cwf--revert-file ()
-  "Revert the target buffer (if unmodified) so the user sees the agent's edits."
-  (let ((buf (and me/cwf--file (file-exists-p me/cwf--file)
-                  (find-buffer-visiting me/cwf--file))))
-    (cond
-     ((null buf) nil)
-     ((buffer-modified-p buf)
-      (message
-       (concat "chat-with-file: %s has unsaved edits — not auto-reverting "
-               "(C-c C-r to force)")
-       (file-name-nondirectory me/cwf--file)))
-     (t
-      (with-current-buffer buf
-        (let ((pt (point)) (ws (window-start)))
-          (ignore-errors (revert-buffer :ignore-auto :noconfirm))
-          (goto-char (min pt (point-max)))
-          (dolist (w (get-buffer-window-list buf nil t))
-            (set-window-start w ws t))))))))
+(defun me/cwf--region-to-file ()
+  "Write the narrowed region's current text to the scratch file.
+Returns non-nil on success. Also refreshes `me/cwf--last-splice'.
+The markers are buffer-local to the CHAT buffer — capture them before
+`with-current-buffer' switches to the target, where those locals are nil."
+  (let ((r1 me/cwf--rstart) (r2 me/cwf--rend))
+    (and (buffer-live-p me/cwf--target-buf)
+         (marker-position r1)
+         (condition-case nil
+             (let ((text (with-current-buffer me/cwf--target-buf
+                           (buffer-substring-no-properties r1 r2))))
+               (with-temp-file me/cwf--file
+                 (insert text)
+                 ;; Files conventionally end in a newline; the splice
+                 ;; direction strips it back off if the region lacks it.
+                 (unless (string-suffix-p "\n" text) (insert "\n")))
+               (setq me/cwf--last-splice text)
+               t)
+           (error
+            (message "chat-with-file: narrowed region not readable")
+            nil)))))
+
+(defun me/cwf--file-to-region (&optional force)
+  "Splice scratch-file contents back into the narrowed region (narrow mode).
+The region is only replaced while it still equals `me/cwf--last-splice' —
+i.e. the user has not edited it in Emacs since the last sync — unless FORCE
+\(C-c C-r). Skips silently when unreadable or unchanged.
+
+ponytail: a mid-write partial read of the scratch file can splice truncated
+text; the next poll tick (0.5s) or the settle-time sync self-corrects. Swap
+for an atomic-rename watch if that flicker ever matters."
+  (when (and me/cwf--origin me/cwf--file (file-exists-p me/cwf--file)
+             (buffer-live-p me/cwf--target-buf)
+             (marker-position me/cwf--rstart))
+    (let* ((r1 me/cwf--rstart) (r2 me/cwf--rend)
+           ;; Capture the path too: reading `me/cwf--file' inside
+           ;; `with-temp-buffer' would get the temp buffer's local (nil).
+           (path me/cwf--file)
+           (new (with-temp-buffer
+                  (insert-file-contents path)
+                  (buffer-string))))
+      (condition-case nil
+          (let ((cur (with-current-buffer me/cwf--target-buf
+                       (buffer-substring-no-properties r1 r2))))
+            ;; Keep the region's trailing-newline convention: the newline
+            ;; separating the subtree's last line from the next heading is
+            ;; OUTSIDE the region, so a scratch file ending in one must not
+            ;; leak it in (and vice versa).
+            (if (string-suffix-p "\n" cur)
+                (unless (string-suffix-p "\n" new)
+                  (setq new (concat new "\n")))
+              (when (string-suffix-p "\n" new)
+                (setq new (substring new 0 -1))))
+            (unless (string= new cur)
+              (if (and (not force)
+                       (not (string= cur (or me/cwf--last-splice ""))))
+                  (message (concat "chat-with-file: region edited in Emacs "
+                                   "— not splicing (C-c C-r to force)"))
+                (setq me/cwf--last-splice new)
+                (with-current-buffer me/cwf--target-buf
+                  (let* ((m1 (marker-position r1))
+                         (m2 (marker-position r2))
+                         (off (and (>= (point) m1) (<= (point) m2)
+                                   (- (point) m1)))
+                         (wins (get-buffer-window-list nil nil t))
+                         (ws (and wins (window-start (car wins)))))
+                    (delete-region m1 m2)
+                    (save-excursion (goto-char m1) (insert new))
+                    ;; Re-anchor explicitly — marker insertion-type is
+                    ;; irrelevant here (see
+                    ;; learnings/marker-insertion-type-reverses-streamed-text.md).
+                    (set-marker r1 m1)
+                    (set-marker r2 (+ m1 (length new)))
+                    (when off (goto-char (min (+ m1 off) (point-max))))
+                    (dolist (w wins)
+                      (set-window-start w ws t)))))))
+          (error nil)))))
+
+(defun me/cwf--sync-cancel ()
+  "Stop the narrow-mode scratch poll timer."
+  (when me/cwf--sync-timer
+    (cancel-timer me/cwf--sync-timer)
+    (setq me/cwf--sync-timer nil)))
+
+(defun me/cwf--sync-arm ()
+  "Poll the scratch file into the narrowed region while the agent works.
+Armed on turn start, canceled on settle, so agent edits appear live in the
+narrowed buffer. No-op in whole-file mode."
+  (me/cwf--sync-cancel)
+  (when me/cwf--origin
+    (let ((buf (current-buffer)))
+      (setq me/cwf--sync-timer
+            (run-at-time 0.5 0.5
+                         (lambda ()
+                           (when (buffer-live-p buf)
+                             (with-current-buffer buf
+                               (me/cwf--file-to-region)))))))))
+
+(defun me/cwf--revert-file (&optional force)
+  "Sync the agent's edits into the target.
+Whole-file mode: revert the target buffer (if unmodified) so the user sees
+the agent's edits. Narrow mode: splice the scratch file back into the region
+\(FORCE overrides Emacs-side region edits, like a forced revert)."
+  (if me/cwf--origin
+      (me/cwf--file-to-region force)
+    (let ((buf (and me/cwf--file (file-exists-p me/cwf--file)
+                    (find-buffer-visiting me/cwf--file))))
+      (cond
+       ((null buf) nil)
+       ((buffer-modified-p buf)
+        (message
+         (concat "chat-with-file: %s has unsaved edits — not auto-reverting "
+                 "(C-c C-r to force)")
+         (file-name-nondirectory me/cwf--file)))
+       (t
+        (with-current-buffer buf
+          (let ((pt (point)) (ws (window-start)))
+            (ignore-errors (revert-buffer :ignore-auto :noconfirm))
+            (goto-char (min pt (point-max)))
+            (dolist (w (get-buffer-window-list buf nil t))
+              (set-window-start w ws t)))))))))
 
 (defun me/cwf-refresh ()
-  "Revert the target file buffer; re-render the transcript if idle."
+  "Force-sync the agent's edits into the target; re-render the transcript."
   (interactive)
-  (me/cwf--revert-file)
+  (me/cwf--revert-file t)
   (unless me/cwf--generating (me/cwf--render)))
 
 ;;; --- transcript render ---------------------------------------------------
@@ -608,10 +758,13 @@ for any future use."
   (setq header-line-format
         (concat " " (or me/cwf--agent "?")
                 " · file: "
-                (or (and me/cwf--file (file-name-nondirectory me/cwf--file))
+                (or (and me/cwf--origin
+                         (format "%s (subtree)"
+                                 (file-name-nondirectory me/cwf--origin)))
+                    (and me/cwf--file (file-name-nondirectory me/cwf--file))
                     "(none)")
                 (if me/cwf--generating " · generating…" "")
-                " │ C-c C-c send │ C-c C-k abort │ C-c C-n new │ C-c C-r revert")))
+                " │ C-c C-c send │ C-c C-k abort │ C-c C-n new │ C-c C-r sync")))
 
 (defun me/cwf--resolve-path (tok)
   "Resolve a path token TOK to an absolute local path, or nil if absent."
@@ -672,11 +825,14 @@ for any future use."
 ;;; --- cleanup -------------------------------------------------------------
 
 (defun me/cwf--cleanup ()
-  "Stop the pi process when the chat buffer is killed."
+  "Stop the pi process (and sync timer, scratch file) when chat dies."
   (me/cwf--watchdog-cancel)
+  (me/cwf--sync-cancel)
   (when me/cwf--proc
     (ignore-errors (delete-process me/cwf--proc))
-    (setq me/cwf--proc nil)))
+    (setq me/cwf--proc nil))
+  (when (and me/cwf--origin me/cwf--file (file-exists-p me/cwf--file))
+    (ignore-errors (delete-file me/cwf--file))))
 
 ;;; --- mode ----------------------------------------------------------------
 
@@ -697,6 +853,12 @@ for any future use."
   (setq me/cwf--agent nil)
   (setq me/cwf--cwd nil)
   (setq me/cwf--file nil)
+  (setq me/cwf--origin nil)
+  (setq me/cwf--target-buf nil)
+  (setq me/cwf--rstart nil)
+  (setq me/cwf--rend nil)
+  (setq me/cwf--last-splice nil)
+  (setq me/cwf--sync-timer nil)
   (setq me/cwf--proc nil)
   (setq me/cwf--started nil)
   (setq me/cwf--next-id 1)
@@ -730,34 +892,90 @@ for any future use."
     (select-window win)
     (with-current-buffer buf (me/cwf--poke-windows))))
 
+(defun me/cwf--chat-matches-p (buf f src narrowed)
+  "Non-nil when chat buffer BUF is already this exact conversation.
+Whole-file mode: same file. Narrow mode: same origin file AND same source
+buffer AND the markers still sit on its current narrowing (so re-narrowing
+to another subtree gets a fresh chat, not a hijacked one)."
+  (and (buffer-live-p buf)
+       (with-current-buffer buf
+         (and (eq major-mode 'chat-with-file-thread-mode)
+              (if narrowed
+                  (let ((r1 me/cwf--rstart) (r2 me/cwf--rend))
+                    (and me/cwf--origin
+                         (string= me/cwf--origin f)
+                         (eq me/cwf--target-buf src)
+                         (buffer-live-p me/cwf--target-buf)
+                         (marker-position r1)
+                         (with-current-buffer src
+                           (and (= (marker-position r1) (point-min))
+                                (= (marker-position r2) (point-max))))))
+                (and (null me/cwf--origin)
+                     (string= (or me/cwf--file "") f)))))))
+
 ;;;###autoload
 (defun me/chat-with-file (&optional file)
   "Open a local agent chat about FILE (default: the current buffer's file).
 Launches a local `pi' agent (the `chat-with-file' agent context) in a right
 split; the agent can read and edit the file in place. The path is sent to the
-agent with the first message."
+agent with the first message.
+
+From a narrowed buffer (e.g. `org-narrow-to-subtree', or an indirect buffer
+narrowed to a tree) the chat runs in subtree mode: the narrowed text goes to
+a scratch file, the agent edits only that, and a poll timer splices edits
+back into the narrowed region live."
   (interactive)
-  (let ((f (or file (buffer-file-name))))
+  (let* ((src (current-buffer))
+         ;; Indirect buffers (org-tree-to-indirect-buffer) report no file of
+         ;; their own; the base buffer's file is the real target.
+         (f (or file
+                (buffer-file-name src)
+                (buffer-file-name (buffer-base-buffer src))))
+         (narrowed (and (not file) f (buffer-narrowed-p))))
     (unless f
       (user-error "No file in current buffer; open a file first"))
     (me/cwf--check-harness)
     (let ((dir (me/cwf--agent-dir)))
       (unless (file-directory-p dir)
         (user-error "Agent folder missing: %s" dir))
-      (let* ((buf-name (format "*chat: %s*" (file-name-nondirectory f)))
-             (existing (get-buffer buf-name)))
-        (if (and existing (buffer-live-p existing)
-                 (with-current-buffer existing
-                   (and (eq major-mode 'chat-with-file-thread-mode)
-                        (string= (or me/cwf--file "") f))))
-            (me/cwf--focus existing)
-          (let ((buf (get-buffer-create buf-name)))
+      (let* ((base (file-name-nondirectory f))
+             (want (format "*chat: %s%s*" base (if narrowed " (subtree)" "")))
+             (existing (get-buffer want)))
+        (if (and existing (me/cwf--chat-matches-p existing f src narrowed))
+            (progn
+              ;; Reuse: refresh the scratch from the current region, keep the
+              ;; running conversation.
+              (when narrowed
+                (with-current-buffer existing (me/cwf--region-to-file)))
+              (me/cwf--focus existing))
+          (let* ((name (if (and existing (buffer-live-p existing))
+                           (generate-new-buffer-name want)
+                         want))
+                 (scratch (when narrowed
+                            (make-temp-file
+                             (format "cwf-%s-" (file-name-sans-extension base))
+                             nil
+                             (let ((ext (file-name-extension f)))
+                               (and ext (concat "." ext))))))
+                 (buf (get-buffer-create name)))
             (with-current-buffer buf
               (unless (eq major-mode 'chat-with-file-thread-mode)
                 (chat-with-file-thread-mode))
               (setq me/cwf--agent me-chat-with-file-agent
                     me/cwf--cwd dir
-                    me/cwf--file f)
+                    me/cwf--file (or scratch f)
+                    me/cwf--origin (and narrowed f)
+                    me/cwf--target-buf (and narrowed src)
+                    me/cwf--last-splice nil)
+              (when narrowed
+                (let (r1 r2)
+                  (with-current-buffer src
+                    (setq r1 (copy-marker (point-min))
+                          r2 (copy-marker (point-max))))
+                  (setq me/cwf--rstart r1
+                        me/cwf--rend r2))
+                ;; Seed the scratch file (and last-splice) from the region.
+                (me/cwf--region-to-file))
               (me/cwf--render))
             (me/cwf--focus buf)))))))
 
