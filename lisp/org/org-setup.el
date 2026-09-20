@@ -71,6 +71,11 @@ Pass-through `:before' advice; ignores its arguments."
   (org-pretty-entities t)
   (org-hide-leading-stars nil)
   (org-adapt-indentation nil)
+  ;; Tags sit ONE space after the headline text (like the rest of the
+  ;; vault's hand-typed headings). The default 77 right-aligns every tag
+  ;; block to column 77, so any heading touched by a tag command (C-c C-q,
+  ;; capture, agenda) gets padded with a wide run of spaces before `:tag:'.
+  (org-tags-column 0)
   (org-blank-before-new-entry '((heading . nil) (plain-list-item . nil)))
   (org-catch-invisible-edits 'show-and-error)
   ;; TODO workflow with EXPLICIT fast-selection keys.  Org only shows the
