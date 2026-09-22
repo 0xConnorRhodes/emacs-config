@@ -665,10 +665,14 @@ matching item below and enter insert state; otherwise behave normally."
 ;;     S-TAB  -> outdent the item tree one level (org-list uses 2 columns
 ;;               per level); TAB stays `org-cycle'.
 ;;
-;;   NORMAL state (or anywhere off a heading/item):
+;;   NORMAL state, cursor ON a heading:
 ;;     TAB    -> stock `org-cycle' (folded -> children -> subtree)
+;;     S-TAB  -> cycle THAT heading's subtree too (first press folds it)
+;;   NORMAL state, cursor elsewhere:
 ;;     S-TAB  -> stock `org-shifttab' global visibility cycling
-;;   i.e. fold toggling, exactly as TAB/S-TAB behave outside insert state.
+;;              (overview -> contents -> show all)
+;;   i.e. fold toggling in both states; on a heading S-TAB folds the
+;;   heading at point rather than collapsing the whole buffer.
 
 (declare-function org-cycle         "org")
 (declare-function org-demote-subtree "org")
@@ -700,11 +704,13 @@ With meow in INSERT state: on a heading, promote the whole subtree one
 heading level (one fewer `*'; child headings travel along); on a
 plain-list item, move the item tree out one indentation level
 (`org-outdent-item-tree' rather than `org-outdent-item', which REFUSES
-items with children).  Otherwise -- normal state, or point off a
-heading/item -- fall back to stock `org-shifttab' global visibility
-cycling (overview -> contents -> all), i.e. fold toggling.  Errors at
-the outermost level (\='Cannot promote to level 0\=', \='Cannot outdent
-top-level items\=') are swallowed so repeated tapping just stops."
+items with children).  In normal state: on a heading, cycle THAT
+heading's subtree (first press folds it) instead of stock
+`org-shifttab' global cycling, which collapses the whole buffer; off a
+heading, fall back to stock `org-shifttab' global visibility cycling
+(overview -> contents -> all).  Errors at the outermost level
+(\='Cannot promote to level 0\=', \='Cannot outdent top-level items\=')
+are swallowed so repeated tapping just stops."
   (interactive)
   (cond
    ((and (me/org--insert-state-p) (org-at-heading-p))
@@ -715,6 +721,8 @@ top-level items\=') are swallowed so repeated tapping just stops."
     (condition-case nil
         (org-outdent-item-tree)
       (error nil)))
+   ((org-at-heading-p)
+    (call-interactively #'org-cycle))
    (t
     (call-interactively #'org-shifttab))))
 
