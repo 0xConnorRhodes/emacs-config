@@ -81,4 +81,19 @@
 
 (add-hook 'kill-buffer-query-functions #'me/save-visiting-buffer-before-kill)
 
+;;; --- auto-create missing parent dirs on save -----------------------------
+;; Emacs 28+ prompts ("Create directory and its parents?") when saving to a
+;; nonexistent directory. Silent creation matters more here than in stock
+;; Emacs: auto-save-visited-mode fires on an idle timer, so the prompt would
+;; block autosave too. `make-directory' with PARENTS non-nil is a no-op when
+;; the dir already exists.
+(defun me/create-missing-dirs-before-save ()
+  "Create the visited file's directory if it doesn't exist."
+  (when buffer-file-name
+    (let ((dir (directory-file-name (file-name-directory buffer-file-name))))
+      (unless (file-exists-p dir)
+        (make-directory dir t)))))
+
+(add-hook 'before-save-hook #'me/create-missing-dirs-before-save)
+
 (provide 'files-setup)
