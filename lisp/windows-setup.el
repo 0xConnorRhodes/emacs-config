@@ -146,6 +146,18 @@ No-op when there is only one window and one buffer left."
    ((> (length (buffer-list)) 1)   (kill-buffer (current-buffer)))
    (t (message "Last buffer; nothing to close."))))
 
+(defun me/kill-buffer-and-close-window ()
+  "Kill the current buffer, then close the window if others remain.
+Cmd+Shift+W: same as `me/close-window-or-buffer' but the buffer dies
+too even when a window is closed.  With a single window the buffer is
+killed and the next buffer takes its place.  Same guard as Cmd+W:
+never kills the last remaining buffer."
+  (interactive)
+  (if (and (one-window-p) (<= (length (buffer-list)) 1))
+      (message "Last buffer; nothing to close.")
+    (kill-buffer (current-buffer))
+    (unless (one-window-p) (delete-window))))
+
 ;;; --- zoom toggle (Cmd+E) --------------------------------------------------
 ;; Zoom toggle (Cmd+E): the first press maximizes the selected window by
 ;; deleting the others (after stashing the prior layout); the second
@@ -202,6 +214,7 @@ toggle can never get stuck restoring a one-window layout."
 ;;                  (i = up, k = down, j = left, l = right).  Does NOT wrap:
 ;;                  a direction with no window in that direction is a no-op.
 ;; Cmd+W         →  close split, else kill buffer
+;; Cmd+Shift+W   →  kill buffer, then close split (if others remain)
 ;; Cmd+E         →  zoom the active pane to fill the frame (toggle)
 
 ;; `C-i' is, by default, the same event as `TAB' (both are char 9), and the
@@ -226,6 +239,7 @@ toggle can never get stuck restoring a one-window layout."
     (define-key map (kbd "C-j")   #'windmove-left)
     (define-key map (kbd "C-l")   #'windmove-right)
     (define-key map (kbd "s-w")   #'me/close-window-or-buffer)
+    (define-key map (kbd "s-W")   #'me/kill-buffer-and-close-window)
     (define-key map (kbd "s-e")   #'me/toggle-zoom)))
 
 ;;; --- eshell: keep window-movement keys working ----------------------------
