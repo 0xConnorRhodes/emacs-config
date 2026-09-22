@@ -577,6 +577,13 @@ Ends the current recording if one is in progress; otherwise starts one."
        '("m e" . me/new-task)
        '("m d" . me/daily-note)
        '("m s" . org-agenda)
+       ;; Narrowing/widening: `SPC m n' on a headline = `C-x n s'
+       ;; (org-narrow-to-subtree).  The keypad can't spell `C-x n s' as
+       ;; `SPC x n s' — after the `x' start key every key gets Control
+       ;; forced on, so `SPC x n' fires `C-x C-n' (set-goal-column) and
+       ;; exits before `s' arrives.
+       '("m n" . org-narrow-to-subtree)
+       '("m w" . widen)
       '("e w" . eww))
 
   ;; Motion keys from https://joshblais.com/blog/meow-in-emacs/
