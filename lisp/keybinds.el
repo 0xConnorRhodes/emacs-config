@@ -564,7 +564,7 @@ Ends the current recording if one is in progress; otherwise starts one."
         ;; the default app).
         '("i h" . browsel-gemini-send)
         '("C" . org-capture)
-       ;; SPC m -- notes + org TODO.  `s' opens Org's agenda dispatcher
+       ;; SPC m -- notes + org TODO.  `a' opens Org's agenda dispatcher
        ;; menu (day view, TODO list, tags view, ...).  `t' changes the
        ;; headline TODO state via
        ;; Org's single-key fast-selection menu (doom-style; see
@@ -576,7 +576,7 @@ Ends the current recording if one is in progress; otherwise starts one."
        '("m m" . me/new-quick-note)
        '("m e" . me/new-task)
        '("m d" . me/daily-note)
-       '("m s" . org-agenda)
+       '("m a" . org-agenda)
        ;; Narrowing/widening: `SPC n s' on a headline = `C-x n s'
        ;; (org-narrow-to-subtree), `SPC n w' = widen.  The keypad can't
        ;; spell `C-x n s' as `SPC x n s' — after the `x' start key every
