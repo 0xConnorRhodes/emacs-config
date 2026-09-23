@@ -673,9 +673,15 @@ matching item below and enter insert state; otherwise behave normally."
 ;;              (overview -> contents -> show all)
 ;;   i.e. fold toggling in both states; on a heading S-TAB folds the
 ;;   heading at point rather than collapsing the whole buffer.
+;;
+;;   C-S-TAB (Ctrl+Shift+Tab), ANY meow state, point ANYWHERE:
+;;     fold the WHOLE file to top-level headings
+;;     (`org-fold-hide-sublevels' 1).  Deterministic -- unlike S-TAB
+;;     global cycling it never rotates to contents / show all.
 
 (declare-function org-cycle         "org")
 (declare-function org-demote-subtree "org")
+(declare-function org-fold-hide-sublevels "org-fold")
 (declare-function meow-insert-mode-p "meow-util")
 
 (defun me/org--insert-state-p ()
@@ -725,6 +731,15 @@ are swallowed so repeated tapping just stops."
     (call-interactively #'org-cycle))
    (t
     (call-interactively #'org-shifttab))))
+
+(defun me/org-fold-all ()
+  "Fold the ENTIRE file to top-level headings, wherever point is.
+`org-fold-hide-sublevels' with level 1 hides every heading and body
+below the top level no matter where point is or which meow state is
+active.  Deterministic: repeated presses stay folded (S-TAB global
+cycling instead rotates overview -> contents -> show all)."
+  (interactive)
+  (org-fold-hide-sublevels 1))
 
 (defun me/org-open-at-point-same-window ()
   "Like `org-open-at-point' but open file links in the CURRENT window.
@@ -778,7 +793,14 @@ to plain `find-file' for the duration of the single open."
   (define-key org-mode-map (kbd "<tab>")     #'me/org-tab-dwim)
   (define-key org-mode-map (kbd "<backtab>") #'me/org-shifttab-dwim)
   (define-key org-mode-map (kbd "S-TAB")     #'me/org-shifttab-dwim)
-  (define-key org-mode-map (kbd "S-<tab>")   #'me/org-shifttab-dwim))
+  (define-key org-mode-map (kbd "S-<tab>")   #'me/org-shifttab-dwim)
+  ;; Ctrl+Shift+Tab -> fold the whole file (`me/org-fold-all'), same
+  ;; three-spelling dance as S-TAB above: GUIs deliver Shift+Tab as
+  ;; `<C-S-iso-lefttab>' (X11 translates to ISO_Left_Tab), `C-S-<tab>'
+  ;; (symbolic), or the raw shifted-integer `C-S-TAB'.
+  (define-key org-mode-map (kbd "<C-S-iso-lefttab>") #'me/org-fold-all)
+  (define-key org-mode-map (kbd "C-S-<tab>")         #'me/org-fold-all)
+  (define-key org-mode-map (kbd "C-S-TAB")           #'me/org-fold-all))
 
 (with-eval-after-load 'meow-command
   (advice-add 'meow-open-below :around #'me/org--meow-open-below-continue))
