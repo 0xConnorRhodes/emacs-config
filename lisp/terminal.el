@@ -70,79 +70,6 @@ be `et' targets (and ssh aliases) reachable from this machine."
   :type 'string
   :group 'me/terminal)
 
-;;; --- remote `e': open files in this Emacs from an ET session ----------
-;; Typing `e file.txt' in a `SPC d m' Ghostel session should behave like
-;; `e' in Eshell: the file opens as a TRAMP buffer in this Emacs.  The
-;; shell on the remote host can't reach into this Emacs directly, so the
-;; pieces are:
-;;
-;;   * this Emacs runs a TCP server (below) on loopback;
-;;   * a launchd agent on this machine (hosts/traveller/
-;;     com.connor.emacsclient-tunnel.plist, installed by setup.py) owns
-;;     an `ssh -N -R 63129' tunnel — the listener opens on the REMOTE
-;;     loopback, forwarded back to this machine's.  Emacs owns nothing
-;;     of the tunnel: restarting or quitting it changes nothing.  launchd
-;;     (RunAtLoad + KeepAlive) starts it at login and respawns ssh
-;;     whenever it exits — sleep/wake or network loss kills it in <=45s
-;;     (ServerAlive 15x3), back within ~10s of wake.  ExitOnForwardFailure
-;;     makes a stale 63129 listener on mainframe exit cleanly and retry
-;;     instead of running useless; mainframe's sshd ClientAliveInterval
-;;     reaps that stale listener within ~3 min so the retry binds.  The
-;;     failure modes that needed ET `et -N -r' plus probe/repair machinery
-;;     before are now ssh's and launchd's own; worst case `e' is briefly
-;;     unavailable after a wake.  Prerequisite: the ssh key for Host m is
-;;     passphrase-less (BatchMode — launchd can't answer a prompt);
-;;   * `me/ghostel-et' pushes the TCP server file to the remote
-;;     (`~/.emacs-server-remote'), which remote emacsclient uses to
-;;     authenticate (contents: `127.0.0.1:PORT PID\nAUTH-KEY' — valid
-;;     verbatim because both ends use the same port);
-;;   * the remote `e' shell function (hosts/mainframe/home.nix .bashrc)
-;;     rewrites args to `/ssh:m:...' and calls
-;;     `emacsclient -n -f ~/.emacs-server-remote'.
-;;
-;; Plain `emacsclient' on this machine still works after the switch to
-;; TCP: with no explicit socket/server file it tries the unix socket,
-;; then falls back to the implicit server file in `server-auth-dir'
-;; (lib-src/emacsclient.c).  The server binds loopback only, so it is
-;; reachable from the LAN only through the tunnel.
-(require 'server)
-
-(defcustom me/ghostel-emacsclient-port 63129
-  "Loopback TCP port carrying remote `emacsclient' back to this Emacs.
-Used as `server-port' here and the `-R' bind in the launchd ssh tunnel
-(see hosts/traveller/com.connor.emacsclient-tunnel.plist) — keeping them
-equal makes the pushed server file valid verbatim on the remote end;
-the remote `e' just reads whatever port that file names."
-  :type 'natnum
-  :group 'me/terminal)
-
-;; Gated to macOS (the traveller) — the machine that dials `SPC d m'.
-;; Mainframe's own emacs loads this config too (devsessions); letting it
-;; bind the port there would collide with the remote tunnel listener.
-;; etterminal needs on mainframe's loopback, and nothing on mainframe
-;; should serve remote `e' anyway.  Mirrors the `system-type' gate in
-;; eshell-conf.el.
-(when (eq system-type 'darwin)
-  (setq server-use-tcp t
-        server-host "127.0.0.1"
-        server-port me/ghostel-emacsclient-port)
-  ;; Swallow the error a second Emacs instance on this machine would raise
-  ;; (port already bound): that instance serves `e' just as well.  A daemon
-  ;; restarts the server with these settings after init — same values, no-op.
-  (ignore-errors (server-start)))
-
-(defun me/ghostel-push-server-file (host)
-  "Copy this Emacs's TCP server file to HOST for remote `e'/emacsclient.
-Done verbatim — `server-host'/`server-port' above are chosen so the
-`127.0.0.1:PORT' inside is exactly what emacsclient needs through the
-`ssh -R' launchd tunnel.  Silently skipped when the server isn't up or scp
-fails; `e' on the remote then just can't connect until the next session."
-  (let ((f (expand-file-name server-name server-auth-dir)))
-    (when (file-exists-p f)
-      (ignore-errors
-        (call-process "scp" nil nil nil "-q" f
-                      (format "%s:.emacs-server-remote" host))))))
-
 
 (defun me/terminal ()
   "Open a fresh Ghostel terminal buffer in the selected window.
@@ -225,12 +152,7 @@ any host in `me/ghostel-et-hosts'.  `et -c' types the cd command into
 the remote shell as if entered at the prompt; `-e' (`--noexit') keeps
 the session open afterwards instead of appending `; exit' (the default
 for `-c').  The `et' client itself always runs on this machine —
-`me/ghostel-local-exec' pins `default-directory' local.
-Also pushes the server file to HOST first — the auth key rotates per
-Emacs restart, so every session re-pushes it.  The `ssh -R' tunnel
-carrying `e' is launchd's (com.connor.emacsclient-tunnel), up at login
-and independent of this Emacs and of any ET session."
-  (me/ghostel-push-server-file host)
+`me/ghostel-local-exec' pins `default-directory' local."
   (me/ghostel-local-exec (or buf-name (format "*et %s*" host)) "et"
                          (list "-p" me/ghostel-et-port
                                "-c" (concat "cd "
@@ -528,10 +450,6 @@ so other sources (ssh, gpg, the default `read-passwd') still run."
 ;;   SPC d b — abook audiobook library browser (native Emacs list; abook.el)
 ;;   SPC d c — pod podcast library browser (native Emacs list; pod.el)
 ;;   SPC d m — fresh Ghostel ET session to mainframe, cwd ~/code/example
-;;             (pushes the emacsclient server file so `e FILE' there
-;;             opens the file in this Emacs over TRAMP — see
-;;             `me/ghostel-emacsclient-port'; the `ssh -R' tunnel is
-;;             launchd-owned, up at login regardless of this Emacs)
 ;;   SPC d s — this buffer's dir in the *other* shell: Ghostel buffer →
 ;;             fresh Eshell (TRAMP when remote); anything else → fresh
 ;;             Ghostel (ET to mainframe, local login shell locally,
