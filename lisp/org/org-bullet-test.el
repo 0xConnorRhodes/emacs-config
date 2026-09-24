@@ -10,7 +10,7 @@
 ;;;   plain RET                                     -> continue the current list
 ;;;   meow `D' (open-below)                         -> continue the current list
 ;;;   S-TAB (<backtab>, insert state)               -> outdent item one level
-;;;   SPC m f                                       -> fold the whole file
+;;;   SPC m f / SPC m u                              -> fold / unfold whole file
 ;;;
 ;;; Run:
 ;;;
@@ -320,7 +320,24 @@ where its item-outdent branch lives."
       (if pass
           (princ "PASS  fold-all: deep point folds whole file, repeat stays folded\n")
         (setq me/bullet--failures (1+ me/bullet--failures))
-        (princ "FAIL  fold-all: deep point folds whole file, repeat stays folded\n"))))
+        (princ "FAIL  fold-all: deep point folds whole file, repeat stays folded\n")))
+    ;; SPC m u mirror: unfold restores everything (incl. a drawer)
+    (let ((pass t))
+      (with-temp-buffer
+        (insert "* one\nbody\n** sub\ndeep body\n*** subsub\nlast\n")
+        (org-mode)
+        (goto-char 23)
+        (me/org-fold-all)
+        (me/org-unfold-all)
+        (let ((vis (lambda (p) (not (org-invisible-p p)))))
+          (setq pass (and pass
+                          (funcall vis 3) (funcall vis 7)
+                          (funcall vis 15) (funcall vis 23)
+                          (funcall vis 35) (funcall vis 42)))))
+      (if pass
+          (princ "PASS  unfold-all: restores everything fold-all hid\n")
+        (setq me/bullet--failures (1+ me/bullet--failures))
+        (princ "FAIL  unfold-all: restores everything fold-all hid\n")))))
   (princ (format "\n==== %d failure(s) ====\n" me/bullet--failures))
   (kill-emacs (if (zerop me/bullet--failures) 0 1)))
 
