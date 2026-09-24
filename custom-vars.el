@@ -10,7 +10,8 @@
  ;; Your init file should contain only one such instance.
  ;; If there is more than one, they won't work right.
  '(custom-safe-themes
-   '("0ca4a8417a19ecbbf4538550b90424bf11d5e8caff99c605165cf0a058b52fef"
+   '("21ab713156b322034ad4db477f1d368fcaa758015eb740dc8535e2da02e3fdbb"
+     "0ca4a8417a19ecbbf4538550b90424bf11d5e8caff99c605165cf0a058b52fef"
      default))
  '(org-fold-catch-invisible-edits 'show-and-error nil nil "Customized with use-package org")
  '(package-selected-packages nil))
