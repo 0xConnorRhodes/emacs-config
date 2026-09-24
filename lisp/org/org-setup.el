@@ -101,6 +101,16 @@ Pass-through `:before' advice; ignores its arguments."
   ;; start trips one-shot "Org parser error ... Resetting" warnings on the
   ;; first agenda run.  Cost: the first parse of each file is a bit slower.
   (org-element-cache-persistent nil)
+  ;; Silence org-element--cache warning popups ("Got empty parent while
+  ;; parsing", "Invalid LIMIT boundary", "Added org-data parent to
+  ;; non-headline"). They fire when notes-syncd rewrites a file and
+  ;; auto-revert swaps the buffer mid-parse; org detects the stale cache,
+  ;; resets it, reparses. Self-healing, no data lost -- the popup is pure
+  ;; noise. Cache resets still happen and warnings still land quietly in
+  ;; *Warnings*; only the popup is suppressed. Want zero trace, swap in
+  ;; `warning-suppress-log-types'.
+  ;; See learnings/org-element-cache-wrong-side-of-point.md.
+  (warning-suppress-types '((org-element)))
   :config
   ;; Track TODOs in every .org under the vault (recursive) and keep the set
   ;; fresh as notes are added -- no restart, no background timer.
