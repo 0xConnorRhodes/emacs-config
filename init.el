@@ -44,14 +44,16 @@
 ;; switches base themes.
 (require 'theme-setup)
 
-;; tokyonight-themes (xuchengpeng) — base theme. Not on MELPA, so install
-;; from GitHub via package-vc. Loading it triggers theme-setup's advice,
-;; which auto-loads my-tokyonight-moon-overrides on top.
-(use-package tokyonight-themes
-  :vc (:url "https://github.com/xuchengpeng/tokyonight-themes")
-  :demand t
-  :config
-  (load-theme 'tokyonight-moon t))
+;; ;; tokyonight-themes (xuchengpeng) — base theme. Not on MELPA, so install
+;; ;; from GitHub via package-vc. Loading it triggers theme-setup's advice,
+;; ;; which auto-loads my-tokyonight-moon-overrides on top.
+;; (use-package tokyonight-themes
+;;   :vc (:url "https://github.com/xuchengpeng/tokyonight-themes")
+;;   :demand t
+;;   :config
+;;   (load-theme 'tokyonight-moon t))
+
+(load-theme 'modus-operandi-deuteranopia t)
 
 ;;; --- files ---------------------------------------------------------------
 (use-package recentf
