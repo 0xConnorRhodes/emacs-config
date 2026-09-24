@@ -124,6 +124,71 @@ Pass-through `:before' advice; ignores its arguments."
                 (setq line-spacing 0.15)
                 (electric-indent-local-mode -1))))
 
+;;; --- agenda pre-warm ------------------------------------------------------
+;; The first agenda view on a cold start visits every agenda file (609 as
+;; of 2026-09), taking 10s+.  ~90% of that is per-buffer org-mode
+;; activation, not the agenda scan.  Do it at startup, in the background:
+;; a time-budgeted timer (~25ms of work per 40ms tick) visits each file
+;; with `find-file-noselect' and KEEPS the buffer alive — the warmth lives
+;; in open buffers (visits are what's expensive; re-parsing is not), and
+;; these are the same buffers the first agenda run would leave behind
+;; anyway.  Chunks are small enough that Emacs stays fully interactive, so
+;; nothing else (dashboard included) needs to wait on it.  Progress prints
+;; to the echo area; the pass stops early if the user opens the agenda
+;; first, since that visit does the same warming synchronously.
+
+(defvar me/agenda-prewarm-queue nil
+  "Agenda files not yet visited by the current warming pass.")
+(defvar me/agenda-prewarm-total 0
+  "File count when the current warming pass started.")
+(defvar me/agenda-prewarm-started nil
+  "Non-nil once a warming pass has run (once per Emacs session).")
+
+(defun me/agenda-prewarm-message (fmt &rest args)
+  "Show warming progress unless the echo area is busy (minibuffer/isearch)."
+  (unless (or (active-minibuffer-window)
+              (bound-and-true-p isearch-mode))
+    (apply #'message fmt args)))
+
+(defun me/agenda-prewarm-step ()
+  "Visit agenda files for ~25ms, print progress, and reschedule self.
+Stops when the queue empties or the user opened the agenda themselves
+(an open agenda means their visit is doing the same work)."
+  (cond
+   ((get-buffer "*Org Agenda*")
+    (me/agenda-prewarm-message "Agenda prewarm: agenda already open, stopping"))
+   ((null me/agenda-prewarm-queue)
+    (me/agenda-prewarm-message "Agenda prewarm: done (%d files)"
+                               me/agenda-prewarm-total))
+   (t
+    (let ((deadline (+ (float-time) 0.025)))
+      (while (and me/agenda-prewarm-queue (< (float-time) deadline))
+        (let ((file (pop me/agenda-prewarm-queue)))
+          (condition-case err
+              (find-file-noselect file)
+            (error (me/agenda-prewarm-message
+                    "Agenda prewarm: skipped %s: %s" file err)))))
+      (me/agenda-prewarm-message "Agenda prewarm: %d/%d files"
+                                 (- me/agenda-prewarm-total
+                                    (length me/agenda-prewarm-queue))
+                                 me/agenda-prewarm-total)
+      (run-with-timer 0.04 nil #'me/agenda-prewarm-step)))))
+
+(defun me/agenda-prewarm ()
+  "Queue every agenda file for background warming, once per session."
+  (unless me/agenda-prewarm-started
+    (setq me/agenda-prewarm-started t
+          me/agenda-prewarm-queue (me/collect-org-agenda-files)
+          me/agenda-prewarm-total (length me/agenda-prewarm-queue))
+    (when me/agenda-prewarm-queue
+      (me/agenda-prewarm-message "Agenda prewarm: 0/%d files"
+                                 me/agenda-prewarm-total)
+      (run-with-timer 0.1 nil #'me/agenda-prewarm-step))))
+
+;; `emacs-startup-hook' fires after init in both a normal start and a
+;; `--daemon' boot (warming the daemon before the first client frame).
+(add-hook 'emacs-startup-hook #'me/agenda-prewarm)
+
 ;;; --- reveal.js presentations (org-re-reveal) ----------------------------
 ;; Export Org documents to reveal.js HTML slide decks.  From an org buffer,
 ;; `C-c C-e' then the `v v' sub-menu (set by `org-re-reveal-keys', default
