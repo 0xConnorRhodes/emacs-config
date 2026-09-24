@@ -573,7 +573,10 @@ Ends the current recording if one is in progress; otherwise starts one."
        ;; `c' = meeting note, `m' = new (quick) note, `e' = task, `d' = daily.
        ;; `f' folds the whole buffer to top-level headings from anywhere
        ;; (`me/org-fold-all', deterministic -- unlike S-TAB cycling).
+       ;; `u' is its mirror: globally unfold everything (headings,
+       ;; blocks, drawers).
        '("m f" . me/org-fold-all)
+       '("m u" . me/org-unfold-all)
        '("m t" . me/org-todo)
        '("m c" . me/new-meeting-note)
        '("m m" . me/new-quick-note)
