@@ -866,10 +866,23 @@ to plain `find-file' for the duration of the single open."
   (define-key org-mode-map (kbd "S-TAB")     #'me/org-shifttab-dwim)
   (define-key org-mode-map (kbd "S-<tab>")   #'me/org-shifttab-dwim)
   ;; Ctrl+Shift+Tab -> fold the whole file (`me/org-fold-all'), same
-  ;; three-spelling dance as S-TAB above: GUIs deliver Shift+Tab as
-  ;; `<C-S-iso-lefttab>' (X11 translates to ISO_Left_Tab), `C-S-<tab>'
-  ;; (symbolic), or the raw shifted-integer `C-S-TAB'.
+  ;; multi-spelling dance as S-TAB above.  What the physical chord becomes
+  ;; depends on the GUI port:
+  ;;   macOS NS: symbolic C-S-tab, but stock bindings.el translates
+  ;;             [S-tab] -> [backtab] in function-key-map (modifiers
+  ;;             preserved), so keymaps see `C-<backtab>' -- binding the
+  ;;             raw C-S-TAB slot there never fires
+  ;;   GTK/X11:  keysym becomes ISO_Left_Tab and X11 passes the shift
+  ;;             modifier explicitly: event is `C-S-<iso-lefttab>'
+  ;;             (verified with real keypresses on Xvfb; some setups
+  ;;             reportedly report `C-<iso-lefttab>')
+  ;;   other ports may deliver backtab with modifiers kept
+  ;;             (`C-S-<backtab>') or the symbolic/raw variants below
+  ;; Bind them all; unused slots are harmless.
+  (define-key org-mode-map (kbd "<C-iso-lefttab>")   #'me/org-fold-all)
   (define-key org-mode-map (kbd "<C-S-iso-lefttab>") #'me/org-fold-all)
+  (define-key org-mode-map (kbd "C-<backtab>")       #'me/org-fold-all)
+  (define-key org-mode-map (kbd "C-S-<backtab>")     #'me/org-fold-all)
   (define-key org-mode-map (kbd "C-S-<tab>")         #'me/org-fold-all)
   (define-key org-mode-map (kbd "C-S-TAB")           #'me/org-fold-all))
 
