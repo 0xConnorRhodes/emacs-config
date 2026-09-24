@@ -9,7 +9,8 @@
 ;;;                                                          dash item (below/above)
 ;;;   plain RET                                     -> continue the current list
 ;;;   meow `D' (open-below)                         -> continue the current list
-;;;   S-TAB (<backtab>)                             -> outdent item one level
+;;;   S-TAB (<backtab>, insert state)               -> outdent item one level
+;;;   C-S-TAB (all GUI spellings)                   -> fold the whole file
 ;;;
 ;;; Run:
 ;;;
@@ -34,6 +35,14 @@
 
 ;; `meow-insert' only flips meow state; stub it so point stays put.
 (defun meow-insert () )
+
+;; `me/org--insert-state-p' gates the S-TAB / TAB structural branches in
+;; `me/org-shifttab-dwim' / `me/org-tab-dwim'.  The stab tests below drive
+;; the INSERT-state outdent branch, so make the state a toggle.  (Only
+;; defined when meow itself is absent, as in batch -- defadvice-free.)
+(defvar me/bullet--insert-state nil)
+(unless (fboundp 'meow-insert-mode-p)
+  (defun meow-insert-mode-p () me/bullet--insert-state))
 
 ;; --- runner -------------------------------------------------------------
 (defvar me/bullet--failures 0
@@ -141,7 +150,12 @@ folded.  Prints PASS/FAIL per style and tallies failures."
 (defmacro me/bullet--d-below () '#'me/org-insert-dash-below)
 (defmacro me/bullet--d-above () '#'me/org-insert-dash-above)
 (defmacro me/bullet--ret    () '#'org-return)
-(defmacro me/bullet--stab   () '#'me/org-shifttab-outdent)
+(defmacro me/bullet--stab   ()
+  "Call the S-TAB entry point (`me/org-shifttab-dwim') in insert state,
+where its item-outdent branch lives."
+  `(lambda ()
+     (let ((me/bullet--insert-state t))
+       (me/org-shifttab-dwim))))
 
 (defun me/bullet--test-all ()
   "Run every bullet-continuation case and report."
@@ -237,7 +251,7 @@ folded.  Prints PASS/FAIL per style and tallies failures."
     (funcall run "stab: nested item outdents" (me/bullet--stab)
              "- a\n  - b|"                     "- a\n- b")
     (funcall run "stab: two presses walk to col 0"
-             (lambda () (me/org-shifttab-outdent) (me/org-shifttab-outdent))
+             (me/bullet--stab)
              "- a\n    - b|"                   "- a\n- b")
     (funcall run "stab: top-level no-op" (me/bullet--stab)
              "- b|"                          "- b")
@@ -279,7 +293,47 @@ folded.  Prints PASS/FAIL per style and tallies failures."
              (me/bullet--h-below) "* h1|\nbody\n* h2\nbody2\n" "\\* h1"
              "* h1\nbody\n* X\n* h2\nbody2\n")
     (funcall run-folded "fold: d-below on folded h1 title"
-             (me/bullet--d-below) "* h1|\nbody\n" "\\* h1" "* h1\n- X\nbody\n"))
+             (me/bullet--d-below) "* h1|\nbody\n" "\\* h1" "* h1\n- X\nbody\n")
+
+    ;; ===================== C-S-TAB fold-all =====================
+    ;; `me/org-fold-all' collapses the whole buffer to top-level
+    ;; headings regardless of point, and is DETERMINISTIC (repeat
+    ;; presses stay folded, unlike S-TAB global cycling).
+    (let ((pass t))
+      (with-temp-buffer
+                  (insert "* one\nbody\n** sub\ndeep body\n*** subsub\nlast\n")
+                  (org-mode)
+                  (goto-char 23)          ; point deep in the level-3 subtree
+                  (me/org-fold-all)
+                  (let ((vis (lambda (p) (not (org-invisible-p p)))))
+                    (setq pass (and pass
+                                    (funcall vis 3)     ; level-1 heading shown
+                                    (not (funcall vis 7))   ; everything else folded
+                                    (not (funcall vis 15))
+                                    (not (funcall vis 23))
+                                    (not (funcall vis 35))
+                                    (not (funcall vis 42))))
+                    ;; repeat presses stay folded
+                    (me/org-fold-all)
+                    (setq pass (and pass (org-invisible-p 15)))))
+      (if pass
+          (princ "PASS  fold-all: deep point folds whole file, repeat stays folded\n")
+        (setq me/bullet--failures (1+ me/bullet--failures))
+        (princ "FAIL  fold-all: deep point folds whole file, repeat stays folded\n")))
+    ;; bindings: every Ctrl+Shift+Tab event spelling maps to fold-all
+    (let ((pass t))
+      (with-temp-buffer
+        (org-mode)
+        (dolist (k (list (kbd "<C-iso-lefttab>") (kbd "<C-S-iso-lefttab>")
+                         (kbd "C-<backtab>") (kbd "C-S-<backtab>")
+                         (kbd "C-S-<tab>")   (kbd "C-S-TAB")))
+          (unless (eq (key-binding k) #'me/org-fold-all)
+            (setq pass nil)
+            (princ (format "      unbound/overridden: %S -> %S\n" k (key-binding k))))))
+      (if pass
+          (princ "PASS  fold-all: all C-S-TAB event spellings bound\n")
+        (setq me/bullet--failures (1+ me/bullet--failures))
+        (princ "FAIL  fold-all: all C-S-TAB event spellings bound\n"))))
   (princ (format "\n==== %d failure(s) ====\n" me/bullet--failures))
   (kill-emacs (if (zerop me/bullet--failures) 0 1)))
 
