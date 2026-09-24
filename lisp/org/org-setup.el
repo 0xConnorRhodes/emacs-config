@@ -752,6 +752,7 @@ matching item below and enter insert state; otherwise behave normally."
 (declare-function org-cycle         "org")
 (declare-function org-demote-subtree "org")
 (declare-function org-fold-hide-sublevels "org-fold")
+(declare-function org-fold-show-all "org-fold")
 (declare-function meow-insert-mode-p "meow-util")
 
 (defun me/org--insert-state-p ()
@@ -811,6 +812,12 @@ cycling instead rotates overview -> contents -> show all).  Bound to
 `SPC m f' (keybinds.el)."
   (interactive)
   (org-fold-hide-sublevels 1))
+
+(defun me/org-unfold-all ()
+  "Unfold the ENTIRE buffer: headings, blocks, and drawers.
+The mirror of `me/org-fold-all' (`SPC m f')."
+  (interactive)
+  (org-fold-show-all '(headings blocks drawers)))
 
 (defun me/org-open-at-point-same-window ()
   "Like `org-open-at-point' but open file links in the CURRENT window.
