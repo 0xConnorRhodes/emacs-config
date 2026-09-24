@@ -744,11 +744,10 @@ matching item below and enter insert state; otherwise behave normally."
 ;;              (overview -> contents -> show all)
 ;;   i.e. fold toggling in both states; on a heading S-TAB folds the
 ;;   heading at point rather than collapsing the whole buffer.
-;;
-;;   C-S-TAB (Ctrl+Shift+Tab), ANY meow state, point ANYWHERE:
-;;     fold the WHOLE file to top-level headings
-;;     (`org-fold-hide-sublevels' 1).  Deterministic -- unlike S-TAB
-;;     global cycling it never rotates to contents / show all.
+;;   Whole-file folding is NOT on a tab chord -- Ctrl+Shift+Tab proved
+;;   untrustworthy across GUI event spellings (see
+;;   learnings/org-bullet-continuation.md) -- it lives on `SPC m f'
+;;   (`me/org-fold-all', bound in keybinds.el).
 
 (declare-function org-cycle         "org")
 (declare-function org-demote-subtree "org")
@@ -808,7 +807,8 @@ are swallowed so repeated tapping just stops."
 `org-fold-hide-sublevels' with level 1 hides every heading and body
 below the top level no matter where point is or which meow state is
 active.  Deterministic: repeated presses stay folded (S-TAB global
-cycling instead rotates overview -> contents -> show all)."
+cycling instead rotates overview -> contents -> show all).  Bound to
+`SPC m f' (keybinds.el)."
   (interactive)
   (org-fold-hide-sublevels 1))
 
@@ -864,27 +864,7 @@ to plain `find-file' for the duration of the single open."
   (define-key org-mode-map (kbd "<tab>")     #'me/org-tab-dwim)
   (define-key org-mode-map (kbd "<backtab>") #'me/org-shifttab-dwim)
   (define-key org-mode-map (kbd "S-TAB")     #'me/org-shifttab-dwim)
-  (define-key org-mode-map (kbd "S-<tab>")   #'me/org-shifttab-dwim)
-  ;; Ctrl+Shift+Tab -> fold the whole file (`me/org-fold-all'), same
-  ;; multi-spelling dance as S-TAB above.  What the physical chord becomes
-  ;; depends on the GUI port:
-  ;;   macOS NS: symbolic C-S-tab, but stock bindings.el translates
-  ;;             [S-tab] -> [backtab] in function-key-map (modifiers
-  ;;             preserved), so keymaps see `C-<backtab>' -- binding the
-  ;;             raw C-S-TAB slot there never fires
-  ;;   GTK/X11:  keysym becomes ISO_Left_Tab and X11 passes the shift
-  ;;             modifier explicitly: event is `C-S-<iso-lefttab>'
-  ;;             (verified with real keypresses on Xvfb; some setups
-  ;;             reportedly report `C-<iso-lefttab>')
-  ;;   other ports may deliver backtab with modifiers kept
-  ;;             (`C-S-<backtab>') or the symbolic/raw variants below
-  ;; Bind them all; unused slots are harmless.
-  (define-key org-mode-map (kbd "<C-iso-lefttab>")   #'me/org-fold-all)
-  (define-key org-mode-map (kbd "<C-S-iso-lefttab>") #'me/org-fold-all)
-  (define-key org-mode-map (kbd "C-<backtab>")       #'me/org-fold-all)
-  (define-key org-mode-map (kbd "C-S-<backtab>")     #'me/org-fold-all)
-  (define-key org-mode-map (kbd "C-S-<tab>")         #'me/org-fold-all)
-  (define-key org-mode-map (kbd "C-S-TAB")           #'me/org-fold-all))
+  (define-key org-mode-map (kbd "S-<tab>")   #'me/org-shifttab-dwim))
 
 (with-eval-after-load 'meow-command
   (advice-add 'meow-open-below :around #'me/org--meow-open-below-continue))
