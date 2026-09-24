@@ -96,6 +96,11 @@ Pass-through `:before' advice; ignores its arguments."
    '(("WAIT" . "#e0af68")
      ("HOLD" . "#bb9af7")))
   (org-use-fast-todo-selection 'auto)    ; default; set for clarity/robustness
+  ;; Don't persist org's element cache to disk.  The saved cache goes stale
+  ;; when files change outside Emacs (syncthing), and restoring it on a cold
+  ;; start trips one-shot "Org parser error ... Resetting" warnings on the
+  ;; first agenda run.  Cost: the first parse of each file is a bit slower.
+  (org-element-cache-persistent nil)
   :config
   ;; Track TODOs in every .org under the vault (recursive) and keep the set
   ;; fresh as notes are added -- no restart, no background timer.
