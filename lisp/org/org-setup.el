@@ -133,9 +133,11 @@ Pass-through `:before' advice; ignores its arguments."
 ;; in open buffers (visits are what's expensive; re-parsing is not), and
 ;; these are the same buffers the first agenda run would leave behind
 ;; anyway.  Chunks are small enough that Emacs stays fully interactive, so
-;; nothing else (dashboard included) needs to wait on it.  Progress prints
-;; to the echo area; the pass stops early if the user opens the agenda
-;; first, since that visit does the same warming synchronously.
+;; nothing else (dashboard included) needs to wait on it.  Progress is
+;; logged to *Messages* only (no echo-area display — it's distracting;
+;; switch to the *Messages* buffer to watch it); the pass stops early if
+;; the user opens the agenda first, since that visit does the same
+;; warming synchronously.
 
 (defvar me/agenda-prewarm-queue nil
   "Agenda files not yet visited by the current warming pass.")
@@ -144,10 +146,9 @@ Pass-through `:before' advice; ignores its arguments."
 (defvar me/agenda-prewarm-started nil
   "Non-nil once a warming pass has run (once per Emacs session).")
 
-(defun me/agenda-prewarm-message (fmt &rest args)
-  "Show warming progress unless the echo area is busy (minibuffer/isearch)."
-  (unless (or (active-minibuffer-window)
-              (bound-and-true-p isearch-mode))
+(defun me/agenda-prewarm-log (fmt &rest args)
+  "Log warming progress to *Messages* without displaying it in the echo area."
+  (let ((inhibit-message t))
     (apply #'message fmt args)))
 
 (defun me/agenda-prewarm-step ()
@@ -156,9 +157,9 @@ Stops when the queue empties or the user opened the agenda themselves
 (an open agenda means their visit is doing the same work)."
   (cond
    ((get-buffer "*Org Agenda*")
-    (me/agenda-prewarm-message "Agenda prewarm: agenda already open, stopping"))
+    (me/agenda-prewarm-log "Agenda prewarm: agenda already open, stopping"))
    ((null me/agenda-prewarm-queue)
-    (me/agenda-prewarm-message "Agenda prewarm: done (%d files)"
+    (me/agenda-prewarm-log "Agenda prewarm: done (%d files)"
                                me/agenda-prewarm-total))
    (t
     (let ((deadline (+ (float-time) 0.025)))
@@ -166,9 +167,9 @@ Stops when the queue empties or the user opened the agenda themselves
         (let ((file (pop me/agenda-prewarm-queue)))
           (condition-case err
               (find-file-noselect file)
-            (error (me/agenda-prewarm-message
+            (error (me/agenda-prewarm-log
                     "Agenda prewarm: skipped %s: %s" file err)))))
-      (me/agenda-prewarm-message "Agenda prewarm: %d/%d files"
+      (me/agenda-prewarm-log "Agenda prewarm: %d/%d files"
                                  (- me/agenda-prewarm-total
                                     (length me/agenda-prewarm-queue))
                                  me/agenda-prewarm-total)
@@ -181,7 +182,7 @@ Stops when the queue empties or the user opened the agenda themselves
           me/agenda-prewarm-queue (me/collect-org-agenda-files)
           me/agenda-prewarm-total (length me/agenda-prewarm-queue))
     (when me/agenda-prewarm-queue
-      (me/agenda-prewarm-message "Agenda prewarm: 0/%d files"
+      (me/agenda-prewarm-log "Agenda prewarm: 0/%d files"
                                  me/agenda-prewarm-total)
       (run-with-timer 0.1 nil #'me/agenda-prewarm-step))))
 
