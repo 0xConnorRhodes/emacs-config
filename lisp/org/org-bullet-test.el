@@ -10,7 +10,7 @@
 ;;;   plain RET                                     -> continue the current list
 ;;;   meow `D' (open-below)                         -> continue the current list
 ;;;   S-TAB (<backtab>, insert state)               -> outdent item one level
-;;;   C-S-TAB (all GUI spellings)                   -> fold the whole file
+;;;   SPC m f                                       -> fold the whole file
 ;;;
 ;;; Run:
 ;;;
@@ -295,10 +295,11 @@ where its item-outdent branch lives."
     (funcall run-folded "fold: d-below on folded h1 title"
              (me/bullet--d-below) "* h1|\nbody\n" "\\* h1" "* h1\n- X\nbody\n")
 
-    ;; ===================== C-S-TAB fold-all =====================
+    ;; ===================== fold-all (SPC m f) =====================
     ;; `me/org-fold-all' collapses the whole buffer to top-level
     ;; headings regardless of point, and is DETERMINISTIC (repeat
-    ;; presses stay folded, unlike S-TAB global cycling).
+    ;; presses stay folded, unlike S-TAB global cycling).  The SPC m f
+    ;; leader binding lives in keybinds.el; this exercises the command.
     (let ((pass t))
       (with-temp-buffer
                   (insert "* one\nbody\n** sub\ndeep body\n*** subsub\nlast\n")
@@ -319,21 +320,7 @@ where its item-outdent branch lives."
       (if pass
           (princ "PASS  fold-all: deep point folds whole file, repeat stays folded\n")
         (setq me/bullet--failures (1+ me/bullet--failures))
-        (princ "FAIL  fold-all: deep point folds whole file, repeat stays folded\n")))
-    ;; bindings: every Ctrl+Shift+Tab event spelling maps to fold-all
-    (let ((pass t))
-      (with-temp-buffer
-        (org-mode)
-        (dolist (k (list (kbd "<C-iso-lefttab>") (kbd "<C-S-iso-lefttab>")
-                         (kbd "C-<backtab>") (kbd "C-S-<backtab>")
-                         (kbd "C-S-<tab>")   (kbd "C-S-TAB")))
-          (unless (eq (key-binding k) #'me/org-fold-all)
-            (setq pass nil)
-            (princ (format "      unbound/overridden: %S -> %S\n" k (key-binding k))))))
-      (if pass
-          (princ "PASS  fold-all: all C-S-TAB event spellings bound\n")
-        (setq me/bullet--failures (1+ me/bullet--failures))
-        (princ "FAIL  fold-all: all C-S-TAB event spellings bound\n"))))
+        (princ "FAIL  fold-all: deep point folds whole file, repeat stays folded\n"))))
   (princ (format "\n==== %d failure(s) ====\n" me/bullet--failures))
   (kill-emacs (if (zerop me/bullet--failures) 0 1)))
 
