@@ -132,17 +132,18 @@ second update)."
 
 (with-eval-after-load 'meow
   (add-to-list 'meow-mode-state-list '(ibuffer-mode . motion))
-  ;; Wire motion-state `l' to ibuffer's visit command — the same dired /
-  ;; vplay pattern (`l' = open the entry under point, like dired's `l' ->
-  ;; `dired-find-file' and vplay's `l' -> `me/vplay-open').  The global
-  ;; motion map binds `l' -> `me/motion-enter' (keybinds.el), which
-  ;; dispatches via `me/motion-enter-alist'; without this entry `l' falls
-  ;; through to the `meow-line' fallback, which does nothing useful in a
-  ;; buffer list.  `j' is left on its `meow-left' fallback: ibuffer has no
-  ;; "parent directory" concept, so there is no analogue to dired's /
-  ;; vplay's `j' = up.
+  ;; Wire motion-state `l' to `me/ibuffer-visit' (sessions-setup.el) —
+  ;; the same dired / vplay pattern (`l' = open the entry under point,
+  ;; like dired's `l' -> `dired-find-file' and vplay's `l' ->
+  ;; `me/vplay-open').  Without this entry `l' falls through to the
+  ;; `meow-line' fallback, which does nothing useful in a buffer list.
+  ;; `me/ibuffer-visit' keeps buffers in their workspace: on a buffer
+  ;; line it switches to that buffer's workspace (splits restored), on
+  ;; a group heading it switches to that workspace.  `j' is left on its
+  ;; `meow-left' fallback: ibuffer has no "parent directory" concept,
+  ;; so there is no analogue to dired's / vplay's `j' = up.
   (add-to-list 'me/motion-enter-alist
-               '(ibuffer-mode . ibuffer-visit-buffer))
+               '(ibuffer-mode . me/ibuffer-visit))
   ;; Reclaim motion-state `g' for ibuffer's refresh command.  The global
   ;; motion map binds `g' -> `me/motion-revert' (keybinds.el), which
   ;; dispatches via `me/motion-revert-alist'; register ibuffer's own

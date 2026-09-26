@@ -4,8 +4,9 @@
 ;;; workspace is a tab-bar tab (a complete frame window configuration)
 ;;; whose buffer-list is isolated by `tabspaces': `switch-to-buffer',
 ;;; `next-buffer', and `previous-buffer' only ever offer buffers that
-;;; belong to the current workspace, and `ibuffer' is auto-filtered to
-;;; the same set on open (see `me/ibuffer-filter-to-workspace' below).
+;;; belong to the current workspace, and `ibuffer' shows one group
+;;; HEADING per workspace (current first) via a dynamic
+;;; `ibuffer-filter-groups' (see the ibuffer section below).
 ;;;
 ;;; The current workspace's name is shown in the global mode line
 ;;; (`me/workspace-mode-line-segment') so you always know where you are
@@ -25,17 +26,21 @@
 (declare-function meow-leader-define-key "meow-helpers")
 (declare-function tabspaces-mode          "tabspaces")
 (declare-function tabspaces--current-tab-name "tabspaces")
-(declare-function tabspaces--local-buffer-p  "tabspaces")
 (declare-function tabspaces--list-tabspaces  "tabspaces")
-(declare-function ibuffer-filter-by-predicate "ibuf-ext")
+(declare-function tabspaces--buffer-list     "tabspaces")
+(declare-function tabspaces-switch-buffer-and-tab "tabspaces")
+(declare-function tab-bar--tab-index-by-name "tab-bar")
+(declare-function tab-bar-switch-to-tab      "tab-bar")
 (declare-function tab-bar--current-tab-find  "tab-bar")
+(declare-function ibuffer-current-buffer     "ibuffer")
+(declare-function ibuffer-visit-buffer       "ibuffer")
 (declare-function enlight                 "enlight")
 (defvar tabspaces-default-tab)
 (defvar tabspaces-mode)
 (defvar tabspaces-session)
 (defvar tabspaces-session-auto-restore)
 (defvar tab-bar-tabs-function)
-(defvar ibuffer-hook)
+(defvar ibuffer-filter-groups)
 
 ;;; --- built-in tab-bar: invisible data layer --------------------------------
 ;; `tab-bar-mode' maintains the tab list (each tab is a full frame window
@@ -218,31 +223,91 @@ Renders \" [Name]\" when tabspaces is active, otherwise nil."
                t)
   (setq me/workspace-mode-line-installed t))
 
-;;; --- ibuffer: auto-filter to current workspace -----------------------------
-;; The frame's `buffer-predicate' (set by tabspaces) scopes
-;; `switch-to-buffer' / `next-buffer' / `previous-buffer', but ibuffer
-;; ignores it and lists every live buffer.  Add a one-time filter on
-;; `ibuffer-hook' (run when ibuffer is opened) that limits the listing
-;; to the current workspace's buffers via `tabspaces--local-buffer-p'.
+;;; --- ibuffer: one group heading per workspace ------------------------------
+;; ibuffer ignores the frame `buffer-predicate' that scopes buffer
+;; switching, so it needs its own wiring.  Instead of hiding other
+;; workspaces' buffers (the previous `me/ibuffer-filter-to-workspace'
+;; predicate filter), every workspace gets its own ibuffer FILTER GROUP
+;; heading — the built-in grouping mechanism (`ibuffer-filter-groups',
+;; the `/ g' keybindings in ibuffer).  Buffers in no workspace fall
+;; through to ibuffer's built-in trailing "Default" catch-all group.
 ;;
-;; The predicate form uses `(current-buffer)' rather than `buf':
-;; ibuffer's predicate filter evaluates the qualifier inside
-;; `(with-current-buffer buf (eval qualifier t))', and `buf' is not
-;; reliably visible across the macro/eval boundary (it works
-;; interactively but fails when applied programmatically).
-;; `(current-buffer)' is `buf' at that point, so it is the same buffer
-;; and works in both contexts.
-;;
-;; The filter persists across refreshes, so after switching tabs and
-;; pressing `g' in ibuffer, the predicate re-evaluates against the NEW
-;; workspace's buffers automatically.  Use `/ /' or `/ RET' to remove
-;; it if you ever want to see every buffer.
-(defun me/ibuffer-filter-to-workspace ()
-  "Limit the ibuffer listing to the current workspace's buffers.
-No-op when tabspaces is not loaded."
-  (when (fboundp 'tabspaces--local-buffer-p)
-    (ibuffer-filter-by-predicate '(tabspaces--local-buffer-p (current-buffer)))))
+;; Groups are rebuilt before every `ibuffer-update' (advice below), so
+;; the initial open, `g' refreshes, and the focus refresh in
+;; ibuffer-setup.el all stay current.  Group predicates are evaluated
+;; by ibuffer with the candidate buffer current (`ibuffer-filter-by-
+;; predicate' semantics), and membership is recomputed from live tab
+;; state each time, so a buffer stays under its workspace's heading
+;; from the moment it's opened there.
+(defun me/workspace-buffers (name)
+  "Return the live buffers belonging to workspace NAME.
+Current tab: the frame's `buffer-list'.  Other tabs: the `wc-bl'
+entry tab-bar stores in the tab's window configuration when you
+switch away.  Same source `tabspaces--local-buffer-p' uses, so
+ibuffer groups always match what `switch-to-buffer' offers."
+  (when-let ((idx (tab-bar--tab-index-by-name name)))
+    (tabspaces--buffer-list nil idx)))
 
-(add-hook 'ibuffer-hook #'me/ibuffer-filter-to-workspace)
+(defun me/ibuffer-workspace-filter-groups ()
+  "Return an `ibuffer-filter-groups' alist: one group per workspace.
+Current workspace first (ibuffer assigns each buffer to the first
+matching group), the rest in tab order.  The predicate form is
+data evaluated by ibuffer per candidate buffer, with that buffer
+current — see `ibuffer-filter-by-predicate'."
+  (let* ((current (tabspaces--current-tab-name))
+         (others (delete current (tabspaces--list-tabspaces))))
+    (mapcar (lambda (name)
+              ;; Filter shape is (predicate . FORM) — a plain cons, matching
+              ;; what `ibuffer-filter-by-predicate' installs.  The dispatch
+              ;; (`ibuffer-included-in-filter-p-1') hands (cdr filter) to the
+              ;; predicate's eval, so wrapping FORM in a list breaks it.
+              (list name
+                    (cons 'predicate
+                          `(memq (current-buffer)
+                                 (me/workspace-buffers ,name)))))
+            (cons current others))))
+
+(defun me/ibuffer-group-by-workspace ()
+  "Point `ibuffer-filter-groups' at one group per workspace."
+  ;; `ibuffer-update' silently ignores `ibuffer-filter-groups' unless
+  ;; ibuf-ext is loaded (it then dumps everything under one "Default"
+  ;; group), so make sure it is.
+  (require 'ibuf-ext)
+  (setq ibuffer-filter-groups (me/ibuffer-workspace-filter-groups)))
+
+(define-advice ibuffer-update (:before (&rest _) me-group-by-workspace)
+  "Regroup the ibuffer listing by workspace before every update.
+Advice rather than `ibuffer-hook' because the hook only runs on the
+`ibuffer' command itself; this also covers `g' and the focus refresh
+in ibuffer-setup.el, so headings never go stale.  Side effect: manual
+filter groups (`/ g', `/ R') are overwritten on the next refresh."
+  (me/ibuffer-group-by-workspace))
+
+(defun me/workspace-of-buffer (buffer-name)
+  "Return the first workspace whose buffer list contains BUFFER-NAME, or nil."
+  (catch 'found
+    (dolist (ws (tabspaces--list-tabspaces))
+      (when (member buffer-name
+                    (mapcar #'buffer-name (me/workspace-buffers ws)))
+        (throw 'found ws)))))
+
+(defun me/ibuffer-visit ()
+  "Visit the entry at point, keeping buffers in their workspace.
+On a group heading line: switch to that workspace — its window
+splits and buffers are restored as they were left.  On a buffer
+line: switch to that buffer's workspace and select it there, so a
+buffer never leaks into the current workspace.  Buffers in no
+workspace (the trailing \"Default\" catch-all group) are visited in
+the current workspace like `ibuffer-visit-buffer'."
+  (interactive)
+  (if-let ((group (get-text-property (point) 'ibuffer-filter-group-name)))
+      (if (member group (tabspaces--list-tabspaces))
+          (tab-bar-switch-to-tab group)
+        (message "%s is not a workspace" group))
+    (let* ((buf (ibuffer-current-buffer t))
+           (name (buffer-name buf)))
+      (if (me/workspace-of-buffer name)
+          (tabspaces-switch-buffer-and-tab name)
+        (ibuffer-visit-buffer)))))
 
 (provide 'sessions-setup)
