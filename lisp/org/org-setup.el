@@ -26,7 +26,7 @@
 
 ;;; --- shared-vault group permissions (muse multi-user access) ---------
 ;; On mainframe the vault is a setgid shared tree (/srv/notes, group
-;; `notes'): the `muse' agent account reads and writes notes directly
+;; `muse'): the `muse' agent account reads and writes notes directly
 ;; over ssh. Emacs creates files 0644 (umask 022), which strips
 ;; group-write and would block the other writers. POSIX default ACLs
 ;; cannot fix this (umask still masks the ACL group bits), so repair at
