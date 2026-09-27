@@ -24,6 +24,40 @@
 
 (defvar org-agenda-files)                  ; free-var silence for byte-compile
 
+;;; --- shared-vault group permissions (muse multi-user access) ---------
+;; On mainframe the vault is a setgid shared tree (/srv/notes, group
+;; `notes'): the `muse' agent account reads and writes notes directly
+;; over ssh. Emacs creates files 0644 (umask 022), which strips
+;; group-write and would block the other writers. POSIX default ACLs
+;; cannot fix this (umask still masks the ACL group bits), so repair at
+;; the source: after each save inside a setgid vault, re-add group
+;; read+write; after make-directory, add group write+execute (setgid
+;; itself is inherited by the kernel). No-op on non-setgid vaults
+;; (traveller's ~/n), so the same config ships everywhere.
+(defun me/notes-shared-tree-p (file)
+  "Return t if FILE is inside `me/notes-dir' on a setgid directory."
+  (let ((dir (file-name-directory (file-truename file))))
+    (and dir
+         (string-prefix-p
+          (file-name-as-directory (file-truename me/notes-dir))
+          dir)
+         (/= 0 (logand #o2000 (file-modes dir))))))
+
+(defun me/notes-chmod-group-rw ()
+  "In the shared vault, keep saved files group-readable and writable."
+  (when (and buffer-file-name (me/notes-shared-tree-p buffer-file-name))
+    (ignore-errors
+      (set-file-modes buffer-file-name
+                      (logior (file-modes buffer-file-name) #o060)))))
+(add-hook 'after-save-hook #'me/notes-chmod-group-rw)
+
+(defun me/notes-mkdir-group-wx (dir &rest _)
+  "New vault directories keep group write+execute (setgid inherited)."
+  (ignore-errors
+    (when (me/notes-shared-tree-p (expand-file-name dir))
+      (set-file-modes dir (logior (file-modes dir) #o030)))))
+(advice-add #'make-directory :after #'me/notes-mkdir-group-wx)
+
 ;;; --- agenda file discovery (recursive) ----------------------------------
 ;; `org-agenda-files' expands a directory element NON-recursively -- only
 ;; the vault's direct children are scanned -- so TODOs in mt/, dn/, q/,
