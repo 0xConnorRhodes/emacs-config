@@ -84,16 +84,19 @@ Pass-through `:before' advice; ignores its arguments."
   ;; to the next state no matter what `org-use-fast-todo-selection' is
   ;; (its default `auto' means "use the menu whenever fast-keys exist",
   ;; and a plain `t' is coerced back to `auto' by the option's :set).
-  ;; WAIT / HOLD sit BEFORE the `|' so they are "not done" states (the
-  ;; agenda counts only post-`|' keywords as completed).  HOLD is the
-  ;; parked state: neither actionable (TODO) nor finished (DONE).
+  ;; WAIT / STRT / HOLD sit BEFORE the `|' so they are "not done" states
+  ;; (the agenda counts only post-`|' keywords as completed).  HOLD is the
+  ;; parked state: neither actionable (TODO) nor finished (DONE).  STRT
+  ;; ("started") shares HOLD's violet and its not-done status.
   ;; These keys are what make `SPC m t t' = TODO, `SPC m t d' = DONE; add
   ;; more `"WORD(k)"' entries (e.g. `"NEXT(n)"') to grow the menu.
   (org-todo-keywords
-   '((sequence "TODO(t)" "WAIT(w)" "HOLD(h)" "|" "DONE(d)")))
-  ;; Per-keyword colours (tokyonight-moon palette): WAIT amber, HOLD violet.
+   '((sequence "TODO(t)" "WAIT(w)" "STRT(s)" "HOLD(h)" "|" "DONE(d)")))
+  ;; Per-keyword colours (tokyonight-moon palette): WAIT amber, STRT and
+  ;; HOLD violet.
   (org-todo-keyword-faces
    '(("WAIT" . "#e0af68")
+     ("STRT" . "#bb9af7")
      ("HOLD" . "#bb9af7")))
   (org-use-fast-todo-selection 'auto)    ; default; set for clarity/robustness
   ;; Don't persist org's element cache to disk.  The saved cache goes stale
@@ -253,6 +256,7 @@ Stops when the queue empties or the user opened the agenda themselves
 ;;
 ;;   SPC m t t  -> mark TODO
 ;;   SPC m t w  -> mark WAIT
+;;   SPC m t s  -> mark STRT
 ;;   SPC m t h  -> mark HOLD
 ;;   SPC m t d  -> mark DONE
 ;;   (and one key per extra `"WORD(k)"' keyword)
@@ -270,7 +274,7 @@ In an org buffer runs `org-todo'; in an org-agenda buffer runs
 `org-agenda-todo'.  Both -- thanks to the fast-keys in
 `org-todo-keywords' -- pop the `(t) TODO (d) DONE' selection menu and
 read one key: `SPC m t t' marks TODO, `SPC m t w' marks WAIT,
-`SPC m t h' marks HOLD, `SPC m t d' marks DONE.
+`SPC m t s' marks STRT, `SPC m t h' marks HOLD, `SPC m t d' marks DONE.
 `org-agenda-todo' jumps to the agenda line's underlying headline and
 runs `org-todo' there interactively, so the SAME menu shows in agenda
 views and the change propagates to the org file.  Errors cleanly

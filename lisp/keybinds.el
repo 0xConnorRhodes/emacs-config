@@ -569,7 +569,8 @@ Ends the current recording if one is in progress; otherwise starts one."
        ;; headline TODO state via
        ;; Org's single-key fast-selection menu (doom-style; see
        ;; `me/org-todo'), in org buffers AND the org agenda:
-       ;; `mt t' = TODO, `mt w' = WAIT, `mt h' = HOLD, `mt d' = DONE.
+       ;; `mt t' = TODO, `mt w' = WAIT, `mt s' = STRT, `mt h' = HOLD,
+;; `mt d' = DONE.
        ;; `c' = meeting note, `m' = new (quick) note, `e' = task, `d' = daily.
        ;; `f' folds the whole buffer to top-level headings from anywhere
        ;; (`me/org-fold-all', deterministic -- unlike S-TAB cycling).
