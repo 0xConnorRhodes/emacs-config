@@ -19,9 +19,10 @@
 ;; "bullet continuation" -- learnings/org-bullet-continuation.md):
 ;;
 ;;   plain RET, point RIGHT of the bullet
-;;     -> insert a matching item below (same marker and indentation; a GFM
-;;        `- [x] ' continues as a fresh unchecked `- [ ] ') WITHOUT ever
-;;        splitting the current line
+;;     -> continue the list: at EOL a matching item opens below; mid-line
+;;        the item SPLITS at point and the second half becomes the new
+;;        item (same marker and indentation; a GFM `- [x] ' continues as
+;;        a fresh unchecked `- [ ] '; ordered lists enumerate)
 ;;   plain RET, empty item (nothing after the bullet) at EOL
 ;;     -> exit the list: outdent one level when nested, or strip the
 ;;        bullet leaving a blank line at the top level (so a second RET
@@ -104,9 +105,15 @@ gotcha #8)."
                 (indent-to (max (- indent markdown-list-indent-width) 0)))
             (delete-region (line-beginning-position)
                            (line-end-position))))
-         ;; Otherwise continue the list below, never splitting the line.
+         ;; Otherwise continue the list.  At EOL that is a fresh item
+         ;; below; mid-line `markdown-insert-list-item' splits AT POINT
+         ;; (its non-blank branch does `newline' before inserting the
+         ;; marker), so the second half of the line becomes the new item
+         ;; with marker/indent carried over.
          (t
-          (me/markdown--continue-item-below)))))))
+          (if (eolp)
+              (me/markdown--continue-item-below)
+            (markdown-insert-list-item 1))))))))
 
 (defun me/markdown--meow-open-below-continue (orig)
   "Continue markdown lists when opening a line below with `meow-open-below'.

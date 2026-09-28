@@ -1,15 +1,16 @@
 ;;; markdown-list-test.el --- regression harness for markdown list continuation -*- lexical-binding: t; -*-
 ;;;
 ;;; Exercises the REAL functions in markdown-setup.el against a table of
-;;; buffer scenarios.  Model (see learnings/org-bullet-continuation.md --
-;;; the org twin of this feature):
+;;; buffer scenarios.  Model:
 ;;;
-;;;   plain RET, point right of the bullet -> continue the list (matching
-;;;     marker/indent, checkbox -> fresh unchecked), never splitting
+;;;   plain RET, point right of the bullet -> continue the list: at EOL a
+;;;     matching item opens below; mid-line the item splits at point and
+;;;     the second half gets the marker (checkbox -> fresh unchecked,
+;;;     ordered enumerates)
 ;;;   plain RET, empty item at EOL        -> exit (outdent nested / strip)
 ;;;   plain RET, point at/before bullet   -> stock enter key (plain newline)
 ;;;   off-list / code block         -> stock `markdown-enter-key'
-;;;   meow `D' (meow-open-below)          -> continue the list
+;;;   meow `D' (meow-open-below)          -> continue the list, never split
 ;;;
 ;;; Run (markdown-mode lives in elpaca, so the harness locates it):
 ;;;
@@ -82,9 +83,12 @@ before COMMAND runs).  Prints PASS/FAIL and tallies failures."
 (me/md-list--run "dash at EOL continues"
                  #'me/markdown-enter-continue-list
                  "- foo|" "- foo\n- ")
-(me/md-list--run "dash mid-line never splits"
+(me/md-list--run "dash mid-line splits at point"
                  #'me/markdown-enter-continue-list
-                 "- fo|o" "- foo\n- ")
+                 "- fo|o" "- fo\n- o")
+(me/md-list--run "dash mid-line splits at word boundary"
+                 #'me/markdown-enter-continue-list
+                 "- foo |bar" "- foo \n- bar")
 (me/md-list--run "star marker matched"
                  #'me/markdown-enter-continue-list
                  "* foo|" "* foo\n* ")
@@ -97,6 +101,12 @@ before COMMAND runs).  Prints PASS/FAIL and tallies failures."
 (me/md-list--run "ordered list enumerates"
                  #'me/markdown-enter-continue-list
                  "1. foo|" "1. foo\n2. ")
+(me/md-list--run "ordered mid-line split enumerates"
+                 #'me/markdown-enter-continue-list
+                 "1. foo |bar" "1. foo \n2. bar")
+(me/md-list--run "checkbox mid-line split continues unchecked"
+                 #'me/markdown-enter-continue-list
+                 "- [x] foo |bar" "- [x] foo \n- [ ] bar")
 (me/md-list--run "indent preserved (nested)"
                  #'me/markdown-enter-continue-list
                  "- foo\n  - bar|" "- foo\n  - bar\n  - ")
@@ -128,12 +138,12 @@ before COMMAND runs).  Prints PASS/FAIL and tallies failures."
 (me/md-list--run "point before bullet: plain newline, no bullet"
                  #'me/markdown-enter-continue-list
                  "|- foo" "\n- foo")
-(me/md-list--run "point after bullet char still continues (org parity)"
+(me/md-list--run "point after bullet char: split (keeps old space)"
                  #'me/markdown-enter-continue-list
-                 "-| foo" "- foo\n- ")
-(me/md-list--run "point on prefix space counts as right of bullet"
+                 "-| foo" "-\n-  foo")
+(me/md-list--run "point on prefix space: item opens above content"
                  #'me/markdown-enter-continue-list
-                 "- |foo" "- foo\n- ")
+                 "- |foo" "- \n- foo")
 (me/md-list--run "wrapped continuation line: stock newline"
                  #'me/markdown-enter-continue-list
                  "- foo\n  bar|" "- foo\n  bar\n  ")
