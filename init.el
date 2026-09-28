@@ -37,6 +37,12 @@
      (show-paren-mode 1)
      (electric-pair-mode 1))))
 
+;;; --- server ----------------------------------------------------------------
+;; emacsclient needs the server (e.g. camdb review's `e' from eshell).
+;; Guarded so config reloads and daemon mode don't double-start it.
+(require 'server)
+(unless (server-running-p) (server-start))
+
 ;;; --- theme ---------------------------------------------------------------
 ;; Per-theme override dispatcher — must load before any `load-theme' call
 ;; so the :around advice is in place. Looks for matching
@@ -100,8 +106,11 @@
 
 ;; Personal knobs (harness/model/build flags). Loaded LAST so it can
 ;; override the defcustom defaults defined above.  Lives at the config
-;; root (not lisp/), so load by path rather than `require'.
-(load-file (expand-file-name "user-options.el" user-emacs-directory))
+;; root (not lisp/), so load by path rather than `require'.  Optional:
+;; machines without it (mainframe) shouldn't error out of init.
+(let ((user-options (expand-file-name "user-options.el" user-emacs-directory)))
+  (when (file-exists-p user-options)
+    (load-file user-options)))
 
 ;;; --- reload config -------------------------------------------------------
 ;; Force-reloads init.el plus every lisp/ module so edits anywhere in the
