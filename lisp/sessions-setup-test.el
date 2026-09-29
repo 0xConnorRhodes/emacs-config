@@ -51,8 +51,8 @@ parameters are installed."
        (current-tab (name . "cur") (explicit-name . t)))
      (list b) ; b is in both; current workspace claims it (first match)
      (setq groups (me/ibuffer-workspace-filter-groups))
-     ;; Current workspace is the first group.
-     (should (equal (mapcar #'car groups) '("cur" "other")))
+     ;; Current workspace is the first group; Agenda catch-all is last.
+     (should (equal (mapcar #'car groups) '("cur" "other" "Agenda")))
      ;; Each group is ((name (predicate . FORM))) — extract the forms.
      (setq cur-filter (cdr (cadr (car groups)))
            other-filter (cdr (cadr (cadr groups))))
