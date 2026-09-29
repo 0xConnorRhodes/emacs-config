@@ -41,6 +41,9 @@
 (defvar tabspaces-session-auto-restore)
 (defvar tab-bar-tabs-function)
 (defvar ibuffer-filter-groups)
+(defvar ibuffer-hidden-filter-groups)
+(defvar me/notes-dir)                   ; org-setup.el
+(declare-function ibuffer-toggle-filter-group "ibuf-ext")
 
 ;;; --- built-in tab-bar: invisible data layer --------------------------------
 ;; `tab-bar-mode' maintains the tab list (each tab is a full frame window
@@ -245,27 +248,50 @@ Current tab: the frame's `buffer-list'.  Other tabs: the `wc-bl'
 entry tab-bar stores in the tab's window configuration when you
 switch away.  Same source `tabspaces--local-buffer-p' uses, so
 ibuffer groups always match what `switch-to-buffer' offers."
-  (when-let ((idx (tab-bar--tab-index-by-name name)))
+  (when-let* ((idx (tab-bar--tab-index-by-name name)))
     (tabspaces--buffer-list nil idx)))
+
+(defconst me/ibuffer-agenda-group "Agenda"
+  "Name of the collapsed ibuffer group holding notes-vault org buffers.")
+
+(defun me/ibuffer-agenda-buffer-p ()
+  "Non-nil if the current buffer visits an org file in the notes vault.
+These are mostly the buffers the agenda pre-warm (org-setup.el) opens
+in the background — hundreds of them, in no workspace."
+  (and buffer-file-name
+       (derived-mode-p 'org-mode)
+       (string-prefix-p (file-name-as-directory me/notes-dir)
+                        buffer-file-name)))
 
 (defun me/ibuffer-workspace-filter-groups ()
   "Return an `ibuffer-filter-groups' alist: one group per workspace.
 Current workspace first (ibuffer assigns each buffer to the first
-matching group), the rest in tab order.  The predicate form is
-data evaluated by ibuffer per candidate buffer, with that buffer
-current — see `ibuffer-filter-by-predicate'."
+matching group), the rest in tab order, then the `Agenda' group for
+vault org buffers in no workspace (kept out of the catch-all
+\"Default\" group).  The predicate form is data evaluated by ibuffer
+per candidate buffer, with that buffer current — see
+`ibuffer-filter-by-predicate'."
   (let* ((current (tabspaces--current-tab-name))
          (others (delete current (tabspaces--list-tabspaces))))
-    (mapcar (lambda (name)
-              ;; Filter shape is (predicate . FORM) — a plain cons, matching
-              ;; what `ibuffer-filter-by-predicate' installs.  The dispatch
-              ;; (`ibuffer-included-in-filter-p-1') hands (cdr filter) to the
-              ;; predicate's eval, so wrapping FORM in a list breaks it.
-              (list name
-                    (cons 'predicate
-                          `(memq (current-buffer)
-                                 (me/workspace-buffers ,name)))))
-            (cons current others))))
+    (append
+     (mapcar (lambda (name)
+               ;; Filter shape is (predicate . FORM) — a plain cons, matching
+               ;; what `ibuffer-filter-by-predicate' installs.  The dispatch
+               ;; (`ibuffer-included-in-filter-p-1') hands (cdr filter) to the
+               ;; predicate's eval, so wrapping FORM in a list breaks it.
+               (list name
+                     (cons 'predicate
+                           `(memq (current-buffer)
+                                  (me/workspace-buffers ,name)))))
+             (cons current others))
+     ;; Last, so a vault file opened in a workspace stays under that
+     ;; workspace's heading (first match wins).
+     (list (list me/ibuffer-agenda-group
+                 '(predicate . (me/ibuffer-agenda-buffer-p)))))))
+
+(defvar me/ibuffer-agenda-group-collapsed nil
+  "Non-nil once the Agenda group was added to `ibuffer-hidden-filter-groups'.
+Only done once per session so a manual expand survives refreshes.")
 
 (defun me/ibuffer-group-by-workspace ()
   "Point `ibuffer-filter-groups' at one group per workspace."
@@ -273,6 +299,10 @@ current — see `ibuffer-filter-by-predicate'."
   ;; ibuf-ext is loaded (it then dumps everything under one "Default"
   ;; group), so make sure it is.
   (require 'ibuf-ext)
+  ;; Start the Agenda group collapsed; TAB / `l' on its heading expands it.
+  (unless me/ibuffer-agenda-group-collapsed
+    (add-to-list 'ibuffer-hidden-filter-groups me/ibuffer-agenda-group)
+    (setq me/ibuffer-agenda-group-collapsed t))
   (setq ibuffer-filter-groups (me/ibuffer-workspace-filter-groups)))
 
 (define-advice ibuffer-update (:before (&rest _) me-group-by-workspace)
@@ -300,10 +330,12 @@ buffer never leaks into the current workspace.  Buffers in no
 workspace (the trailing \"Default\" catch-all group) are visited in
 the current workspace like `ibuffer-visit-buffer'."
   (interactive)
-  (if-let ((group (get-text-property (point) 'ibuffer-filter-group-name)))
-      (if (member group (tabspaces--list-tabspaces))
-          (tab-bar-switch-to-tab group)
-        (message "%s is not a workspace" group))
+  (if-let* ((group (get-text-property (point) 'ibuffer-filter-group-name)))
+      (cond ((member group (tabspaces--list-tabspaces))
+             (tab-bar-switch-to-tab group))
+            ((equal group me/ibuffer-agenda-group)
+             (ibuffer-toggle-filter-group))
+            (t (message "%s is not a workspace" group)))
     (let* ((buf (ibuffer-current-buffer t))
            (name (buffer-name buf)))
       (if (me/workspace-of-buffer name)
