@@ -11,3 +11,4 @@ alias d dired .
 alias cld claude --dangerously-skip-permissions $*
 alias g magit
 alias gu git pull
+alias yo open -a Yoink $*
