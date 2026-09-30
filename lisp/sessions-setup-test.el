@@ -15,6 +15,8 @@
 (require 'ert)
 (require 'sessions-setup)
 
+(defvar me/notes-dir)                   ; org-setup.el; let-bound below
+
 (defmacro me/test--with-tabs (tabs buffer-list &rest body)
   "Run BODY with frame `tabs'/`buffer-list' parameters set, then restored.
 A macro so `should' forms in BODY stay unevaluated until the
@@ -51,8 +53,8 @@ parameters are installed."
        (current-tab (name . "cur") (explicit-name . t)))
      (list b) ; b is in both; current workspace claims it (first match)
      (setq groups (me/ibuffer-workspace-filter-groups))
-     ;; Current workspace is the first group; Agenda catch-all is last.
-     (should (equal (mapcar #'car groups) '("cur" "other" "Agenda")))
+     ;; Current workspace is the first group; Other catch-all is last.
+     (should (equal (mapcar #'car groups) '("cur" "other" "Other")))
      ;; Each group is ((name (predicate . FORM))) — extract the forms.
      (setq cur-filter (cdr (cadr (car groups)))
            other-filter (cdr (cadr (cadr groups))))
@@ -61,6 +63,24 @@ parameters are installed."
      (should-not (with-current-buffer a (eval cur-filter t)))
      (should (with-current-buffer a (eval other-filter t)))
      (should-not (with-current-buffer c (eval other-filter t))))))
+
+(ert-deftest me/ibuffer-background-agenda-buffer-p-hides-unowned-vault-org ()
+  (let* ((me/notes-dir "/vault")
+         (vault (generate-new-buffer " *vault-org*"))
+         (owned (generate-new-buffer " *vault-owned*"))
+         (elsewhere (generate-new-buffer " *elsewhere*"))
+         (me/ibuffer--workspace-buffers (list owned)))
+    (unwind-protect
+        (progn
+          (with-current-buffer vault (setq buffer-file-name "/vault/t/a.org"))
+          (with-current-buffer owned (setq buffer-file-name "/vault/b.org"))
+          (with-current-buffer elsewhere (setq buffer-file-name "/tmp/c.org"))
+          (should (me/ibuffer-background-agenda-buffer-p vault))
+          (should-not (me/ibuffer-background-agenda-buffer-p owned))
+          (should-not (me/ibuffer-background-agenda-buffer-p elsewhere)))
+      (dolist (b (list vault owned elsewhere))
+        (with-current-buffer b (setq buffer-file-name nil))
+        (kill-buffer b)))))
 
 (ert-deftest me/workspace-of-buffer-finds-owner ()
   (let* ((a (get-buffer-create " *ws-a*"))
