@@ -35,8 +35,8 @@
 ;;     shown in the picker IS the model id sent to the harness as
 ;;     `--model', verbatim.
 ;;   ("alias" "model" "harness")    — WITHOUT a dot: an alias entry.
-;;     The picker shows the friendly "alias" (e.g. "fable-5") but the
-;;     harness receives the real "model" id (e.g. "claude-fable-5").
+;;     The picker shows the friendly "alias" (e.g. "fable-5.1") but the
+;;     harness receives the real "model" id (e.g. "claude-fable-5-1").
 ;; Picking an entry also switches the dispatch's harness to match.
 ;; Free-form input works too — the harness is inferred from the model's
 ;; shape ("provider/id" -> pi, "cursor-" -> agent, "claude"/aliases ->
@@ -48,9 +48,9 @@
    ("zai/glm-5.3-flash"         . "pi")
    ("cursor-grok-4.6-high-fast" . "agent")
    ("cursor-grok-4.5-medium"    . "agent")
-   ("fable-5"  "claude-fable-5"  "claude")
-   ("opus-5"   "claude-opus-5"   "claude")
-   ("sonnet-5" "claude-sonnet-5" "claude")))
+   ("fable-5.1"  "claude-fable-5-1"  "claude")
+   ("opus-5.5"   "claude-opus-5-5"   "claude")
+   ("sonnet-5.5" "claude-sonnet-5-5" "claude")))
 
 ;; Max devsessions the daemon runs at once.  Client-owned: Emacs upserts
 ;; this into the CouchDB `config' doc and devsessiond reads it live.  Flip
