@@ -50,7 +50,7 @@
    ("cursor-grok-4.5-medium"    . "agent")
    ("fable-5.1"  "claude-fable-5-1"  "claude")
    ("opus-5.5"   "claude-opus-5-5"   "claude")
-   ("sonnet-5.5" "claude-sonnet-5-5" "claude")))
+   ("sonnet" . "claude")))
 
 ;; Max devsessions the daemon runs at once.  Client-owned: Emacs upserts
 ;; this into the CouchDB `config' doc and devsessiond reads it live.  Flip
