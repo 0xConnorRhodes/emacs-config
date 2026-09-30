@@ -48,8 +48,8 @@
    ("zai/glm-5.3-flash"         . "pi")
    ("cursor-grok-4.6-high-fast" . "agent")
    ("cursor-grok-4.5-medium"    . "agent")
-   ("fable-5.1"  "claude-fable-5-1"  "claude")
-   ("opus-5.5"   "claude-opus-5-5"   "claude")
+   ("fable"  . "claude")
+   ("opus"   . "claude")
    ("sonnet" . "claude")))
 
 ;; Max devsessions the daemon runs at once.  Client-owned: Emacs upserts
