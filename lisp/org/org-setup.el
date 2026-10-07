@@ -291,7 +291,7 @@ gracefully."
 
 ;;; --- Meeting notes -------------------------------------------------------
 ;; SPC m c creates a new meeting note under $NOTES_DIR/mt as an org file.
-;; SPC m T does the same but first opens Org's date picker so the meeting
+;; SPC m C does the same but first opens Org's date picker so the meeting
 ;; can be created days in advance; <yymmdd> in the filename is the picked
 ;; date, so the file is already named for the day of the meeting.
 
