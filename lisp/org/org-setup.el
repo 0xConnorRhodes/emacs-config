@@ -291,6 +291,9 @@ gracefully."
 
 ;;; --- Meeting notes -------------------------------------------------------
 ;; SPC m c creates a new meeting note under $NOTES_DIR/mt as an org file.
+;; SPC m T does the same but first opens Org's date picker so the meeting
+;; can be created days in advance; <yymmdd> in the filename is the picked
+;; date, so the file is already named for the day of the meeting.
 
 (defun me/slugify (string)
   "Convert STRING to a URL-friendly slug.
@@ -301,20 +304,37 @@ Lowercase, spaces to dashes, strip non-alphanumeric, collapse and trim dashes."
     (setq s (replace-regexp-in-string "-+" "-" s))
     (replace-regexp-in-string "^-\\|-$" "" s)))
 
-(defun me/new-meeting-note (name)
-  "Create a new meeting note named NAME under $NOTES_DIR/mt and visit it.
-The note is saved as $NOTES_DIR/mt/<yymmdd>-<slug>.org, where SLUG is NAME
-converted by `me/slugify'. If the file already exists it is visited
-unchanged."
-  (interactive "sMeeting name: ")
+(defun me/new-meeting-note--create (name time)
+  "Create a meeting note named NAME dated TIME under $NOTES_DIR/mt and visit it.
+The note is saved as $NOTES_DIR/mt/<yymmdd>-<slug>.org, where YYMMDD is
+derived from TIME (an internal time value) and SLUG is NAME converted by
+`me/slugify'. If the file already exists it is visited unchanged."
   (let* ((dir (expand-file-name "mt" me/notes-dir))
-         (stamp (format-time-string "%y%m%d"))
+         (stamp (format-time-string "%y%m%d" time))
          (slug (me/slugify name))
          (path (expand-file-name (concat stamp "-" slug ".org") dir)))
     (make-directory dir t)
     (unless (file-exists-p path)
       (with-temp-file path))
     (find-file path)))
+
+(defun me/new-meeting-note (name)
+  "Create a new meeting note named NAME under $NOTES_DIR/mt and visit it.
+The note is saved as $NOTES_DIR/mt/<yymmdd>-<slug>.org, where SLUG is NAME
+converted by `me/slugify'. If the file already exists it is visited
+unchanged."
+  (interactive "sMeeting name: ")
+  (me/new-meeting-note--create name (current-time)))
+
+(defun me/new-meeting-note-on (name time)
+  "Like `me/new-meeting-note', but prompt for the meeting date first.
+Uses Org's date picker (`org-read-date'), so the file can be created in
+advance; RET picks today. TIME is the picked date as an internal time
+value."
+  (interactive
+   (let ((time (org-read-date nil t nil "Meeting date: ")))
+     (list (read-string "Meeting name: ") time)))
+  (me/new-meeting-note--create name time))
 
 ;;; --- Quick notes ---------------------------------------------------------
 ;; SPC m y creates a new quick note under $NOTES_DIR/q as an org file,
