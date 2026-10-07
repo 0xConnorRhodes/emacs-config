@@ -218,9 +218,26 @@ where its item-outdent branch lives."
     (funcall run "d-above: prose top-of-file" (me/bullet--d-above) "just text|"        "- \njust text")
     (funcall run "d-above: indented dash"     (me/bullet--d-above) "  - bar|"          "  - \n  - bar")
 
-    ;; ===================== plain RET (advice, unchanged) ===========
-    ;; Plain RET still CONTINUES the current list (matching its kind).
+    ;; ===================== plain RET (advice) ======================
+    ;; Plain RET: mid-line the item SPLITS at point (tail moves onto a new
+    ;; matching item below); at EOL it continues the list (matching kind).
     (funcall run "RET: continue dash item"    (me/bullet--ret)   "- foo|"              "- foo\n- ")
+    (funcall run "RET: midline split carries tail" (me/bullet--ret)
+             "- measure size |weight (maybe take home for this)"
+             "- measure size\n- weight (maybe take home for this)")
+    (funcall run "RET: midline split in list" (me/bullet--ret)
+             "- get pictures\n- measure size |weight\n- "
+             "- get pictures\n- measure size\n- weight\n- ")
+    (funcall run "RET: midline split checkbox" (me/bullet--ret)
+             "- [ ] measure |weight"            "- [ ] measure\n- [ ] weight")
+    (funcall run "RET: midline split numbered enumerates" (me/bullet--ret)
+             "1. one |tail\n2. two"             "1. one\n2. tail\n3. two")
+    (funcall run "RET: midline split keeps indent" (me/bullet--ret)
+             "- a\n  - b |tail"                 "- a\n  - b\n  - tail")
+    ;; Point in the bullet region (text after): empty item lands above the
+    ;; tail -- textually a split at that position, NOT an item below.
+    (funcall run "RET: right after bullet" (me/bullet--ret)
+             "- |foo"                           "- \n- foo")
     (funcall run "RET: heading just newline"  (me/bullet--ret)   "** head|"            "** head\n")
     (funcall run "RET: empty item exit top"   (me/bullet--ret)   "- |"                 "")
     ;; Empty item at the outermost level: strip the bullet, KEEP the line
@@ -275,6 +292,10 @@ where its item-outdent branch lives."
                           "** head|" ?\s)
     (me/bullet--run-point "point: dash-below after prefix" (me/bullet--d-below)
                           "- foo|" ?\s)
+    ;; Mid-line split leaves point right after the new bullet, before
+    ;; the carried-over tail (char-before = the bullet's space).
+    (me/bullet--run-point "point: midline split before tail" (me/bullet--ret)
+                          "- measure size |weight" ?\s)
 
     ;; ============ folded-subtree cases (both fold styles) ==========
     ;; Regression for the invisible-edit bug: s-RET on a FOLDED heading
@@ -337,7 +358,7 @@ where its item-outdent branch lives."
       (if pass
           (princ "PASS  unfold-all: restores everything fold-all hid\n")
         (setq me/bullet--failures (1+ me/bullet--failures))
-        (princ "FAIL  unfold-all: restores everything fold-all hid\n")))))
+        (princ "FAIL  unfold-all: restores everything fold-all hid\n"))))
   (princ (format "\n==== %d failure(s) ====\n" me/bullet--failures))
   (kill-emacs (if (zerop me/bullet--failures) 0 1)))
 
