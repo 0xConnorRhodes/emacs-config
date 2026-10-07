@@ -405,12 +405,14 @@ trouble — refuse to create it here."
   (me/daily-note--visit (format-time-string "%y%m%d")))
 
 ;;; --- bullet continuation ------------------------------------------------
-;; Plain RET on a plain-list item continues the bullet (matching its kind);
-;; RET on an empty item outdents it (or strips the bullet at the top level,
-;; leaving a blank line) so a list can be exited.  Meow's `D' (`meow-open-below') inserts a matching
-;; item below without splitting the current line.  Plain RET and `D' thus
-;; CONTINUE whatever bullet kind the current item already has (`-', `+',
-;; numbered, checkbox) via `me/org--insert-matching-item-below'.
+;; Plain RET on a plain-list item: mid-line in the item's text it SPLITS
+;; the item at point (the tail moves onto a new matching item below,
+;; Workflowy-style; checkbox and numbering carried, point lands right
+;; before the tail); at EOL it continues the list with an empty matching
+;; item below; on an empty item it outdents (or strips the bullet at the
+;; top level, leaving a blank line) so a list can be exited.  Meow's `D'
+;; (`meow-open-below') inserts a matching item below without splitting the
+;; current line.
 ;;
 ;; The two dedicated key chords each force ONE bullet kind, ignoring the
 ;; surrounding list entirely:
@@ -434,8 +436,9 @@ trouble — refuse to create it here."
 ;;      starting a new one.  Plain RET starts a fresh item; `S-RET' extends
 ;;      the current one.  Off a list item it falls back to a normal return.
 ;;
-;; Every chord moves point past the current line before inserting, so the
-;; current line is never split, and each ends in `(meow-insert)' so the new
+;; The dedicated chords each move point past the current line before
+;; inserting, so the current line is never split; plain RET mid-line is
+;; the one deliberate split.  Each chord ends in `(meow-insert)' so the new
 ;; bullet can be named immediately, with point left right after the prefix.
 
 (declare-function org-at-item-p      "org-list")
@@ -713,14 +716,20 @@ return (delegating to `org-return')."
     (meow-insert)))
 
 (defun me/org--return-continue-list (orig &rest args)
-  "Continue org lists on plain RET instead of splitting the line.
+  "Split or continue org lists on plain RET.
 `ORIG' is the original `org-return'; `ARGS' its arguments.  With a
 prefix arg (`current-prefix-arg'), off a list item, outside org mode,
 or with point at/before the bullet (i.e. to the LEFT of the bullet),
 fall back to default `org-return' behaviour -- the item line is split
-at point and pushed down, no new bullet is added.  The list is only
-continued (matching kind; an empty item at EOL exits the list, leaving
-a blank line) when point is to the RIGHT of the bullet."
+at point and pushed down, no new bullet is added.  Otherwise
+`org-insert-item' runs AT point, which covers every case by position:
+mid-line in the item's text the item is SPLIT there (the tail becomes
+a new matching item below -- bullet kind, checkbox, and numbering
+preserved, point left right before the tail, like markdown RET);
+at EOL a fresh empty matching item opens below; point in the bullet
+region itself lands textually the same (an empty item above the tail);
+an empty item at EOL exits the list (outdent one level, or a blank
+line at the top level)."
   (if (or current-prefix-arg
           (not (derived-mode-p 'org-mode))
           (not (save-excursion (org-at-item-p))))
@@ -742,8 +751,12 @@ a blank line) when point is to the RIGHT of the bullet."
             (org-outdent-item)
           (error (delete-region (line-beginning-position)
                                 (line-end-position)))))
-       ;; Otherwise insert a matching item below, without splitting.
-       (t (me/org--insert-matching-item-below))))))
+       ;; Otherwise `org-insert-item' AT point: mid-line it splits the
+       ;; item there (the tail moves onto a new matching item below,
+       ;; like markdown RET); at EOL it opens an empty matching item
+       ;; below.  Deliberately NOT `me/org--insert-matching-item-below'
+       ;; (that one forces EOL first, killing the mid-line split).
+       (t (org-insert-item (me/org--item-has-checkbox-p)))))))
 
 (defun me/org--meow-open-below-continue (orig)
   "Continue org lists when opening a line below with `meow-open-below'.
