@@ -571,7 +571,7 @@ Ends the current recording if one is in progress; otherwise starts one."
        ;; `me/org-todo'), in org buffers AND the org agenda:
        ;; `mt t' = TODO, `mt w' = WAIT, `mt s' = STRT, `mt h' = HOLD,
 ;; `mt d' = DONE.
-       ;; `c' = meeting note, `T' = meeting note on a picked date (create
+       ;; `c' = meeting note, `C' = meeting note on a picked date (create
        ;; in advance; date picker first), `m' = new (quick) note, `e' = task,
        ;; `d' = daily.
        ;; `f' folds the whole buffer to top-level headings from anywhere
@@ -582,7 +582,7 @@ Ends the current recording if one is in progress; otherwise starts one."
        '("m u" . me/org-unfold-all)
        '("m t" . me/org-todo)
        '("m c" . me/new-meeting-note)
-       '("m T" . me/new-meeting-note-on)
+       '("m C" . me/new-meeting-note-on)
        '("m m" . me/new-quick-note)
        '("m e" . me/new-task)
        '("m d" . me/daily-note)
