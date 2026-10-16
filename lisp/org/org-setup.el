@@ -121,6 +121,12 @@ Pass-through `:before' advice; ignores its arguments."
   (dolist (cmd '(org-agenda org-agenda-list org-todo-list
                             org-tags-view org-search-view))
     (advice-add cmd :before #'me/org-agenda-refresh))
+  ;; Structure-template picker (`C-c C-,'): add a `p' entry.  The stock
+  ;; command would render it as a `#+begin_properties' block, which org does
+  ;; NOT treat as a drawer -- advice below turns `p' into a real
+  ;; `:PROPERTIES:' drawer instead (see
+  ;; `me/org-insert-structure-template--properties-drawer').
+  (add-to-list 'org-structure-template-alist '("p" . "properties"))
   :hook
   ;; `electric-indent-local-mode' is disabled per-buffer (in the lambda
   ;; below) so plain RET inserts a clean newline.  With it on (the global
@@ -267,6 +273,7 @@ Stops when the queue empties or the user opened the agenda themselves
 
 (declare-function org-todo        "org")
 (declare-function org-agenda-todo "org-agenda")
+(declare-function org-read-date  "org")
 
 (defun me/org-todo ()
   "Change the TODO state of the headline at point via Org's single-key menu.
@@ -877,6 +884,52 @@ to plain `find-file' for the duration of the single open."
   (let ((org-link-frame-setup '((file . find-file))))
     (org-open-at-point)))
 
+(defun me/org-insert-properties-drawer ()
+  "Insert an org `:PROPERTIES:' drawer at point, point on the middle line.
+
+Leaves
+
+  :PROPERTIES:
+  POINT
+  :END:
+
+so the next `:name: value:' line lands inside the drawer.  Placement
+mirrors `org-insert-structure-template': mid-line the drawer breaks
+the line first; indentation matches the current column.  Reachable
+from the structure-template picker (`C-c C-,', `p') via the advice
+below, or directly with `M-x me/org-insert-properties-drawer'."
+  (interactive)
+  (let ((column (current-indentation)))
+    ;; Same bol-vs-mid-line rule as `org-insert-structure-template':
+    ;; at bol (or on a whitespace-only line) insert here, else break.
+    (unless (save-excursion (skip-chars-backward " \t") (bolp))
+      (insert "\n"))
+    (indent-to column)
+    (insert ":PROPERTIES:\n")
+    (indent-to column)
+    (insert "\n")
+    ;; Point now sits on the blank middle line's successor (the :END:
+    ;; line); keep that anchor while :END: goes in, then step back up.
+    (indent-to column)
+    (save-excursion
+      (insert ":END:")
+      (if (looking-at "[ \t]*$") (replace-match "")
+        (insert "\n"))
+      (when (and (eobp) (not (bolp))) (insert "\n")))
+    (forward-line -1)
+    (end-of-line)))
+
+(defun me/org-insert-structure-template--properties-drawer (orig type)
+  "Route the structure template `p'/`properties' to a real drawer.
+AROUND advice for `org-insert-structure-template'.  The stock command
+renders every `org-structure-template-alist' entry as a `#+begin_foo'
+special block; properties only work as a DRAWER (`:PROPERTIES:' /
+`:END:'), so those two names bypass the stock block inserter and call
+`me/org-insert-properties-drawer'.  Every other type passes through."
+  (if (member (downcase (car (split-string type))) '("p" "properties"))
+      (me/org-insert-properties-drawer)
+    (funcall orig type)))
+
 (with-eval-after-load 'org
   (require 'org-list)
   ;; Cmd-Enter / Cmd-Shift-Enter -> always a `*' headline (below / above).
@@ -890,6 +943,11 @@ to plain `find-file' for the duration of the single open."
   ;; bullet), so more content can be appended to the same item.
   (define-key org-mode-map (kbd "S-<return>")   #'me/org-insert-continuation-below)
   (advice-add 'org-return :around #'me/org--return-continue-list)
+  ;; Structure-template picker (`C-c C-,', meow `SPC c C-,'): `p' inserts a
+  ;; `:PROPERTIES:' drawer (see the defuns above and the alist entry in the
+  ;; org use-package `:config'); all other templates behave stock.
+  (advice-add 'org-insert-structure-template :around
+              #'me/org-insert-structure-template--properties-drawer)
   ;; Timestamps: `C-c .' -> INACTIVE [YYYY-MM-DD], `C-c >' (shift-.) ->
   ;; active <YYYY-MM-DD>.  Swapped from org's stock bindings (`C-c .' active,
   ;; `C-c !' inactive) so the common case (inactive, via `SPC c .') sits on the
