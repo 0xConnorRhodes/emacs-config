@@ -19,6 +19,9 @@
 (defvar meow-mode-state-list)
 (defvar eshell-visual-commands)
 (defvar eshell-destroy-buffer-when-process-dies)
+;; Defined in em-dirs.el, which loads with the first eshell buffer (later
+;; than the `eshell' feature); the declaration just silences the compiler.
+(defvar eshell-list-files-after-cd)
 (declare-function ghostel-eshell-visual-command-mode "ghostel-eshell"
                   (&optional arg))
 (declare-function eshell/cd "eshell" (&optional arg))
@@ -315,6 +318,14 @@ completion runs) when the argument at point has no matching prefix."
           (lambda ()
             (add-hook 'completion-at-point-functions
                       #'my/eshell-tramp-shorthand-capf nil t)))
+
+;;; --- auto-ls after cd ---------------------------------------------------
+;; Built-in em-dirs option: after every successful cd (plain `cd', `cd -',
+;; pushd, and the zoxide `j'/`ji' jumps below), eshell runs `ls' so each new
+;; directory lists itself without typing it.  Extra args to cd are passed
+;; through to ls (`cd /etc -a' lists /etc with dotfiles).  A failed cd
+;; changes nothing, so nothing is listed.
+(setq eshell-list-files-after-cd t)
 
 ;;; --- zoxide: frequency-ranked directory jumping -------------------------
 ;; zoxide.el wraps the `zoxide' binary (installed via Homebrew on the
