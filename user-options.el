@@ -63,10 +63,11 @@
 ;; a single distinct default.
 ;; (customize-set-variable 'me-chat-with-file-model "provider/model-name") ; placeholder in the public edition
 
-;; Whether devsessions may run Gradle / android-release on mainframe.
-;; nil      -> land source with `devsession-land', build APKs elsewhere
-;; t        -> build APKs on the server
-(customize-set-variable 'me-devsession-android-builds nil)
+;; Whether devsessions may ship APKs via scripts/bin/android-release.
+;; nil      -> land source with `devsession-land', the user builds the APK
+;; t        -> android-release delegates the build to the thinkpad build
+;;             server and deploys to the phone sync folder
+(customize-set-variable 'me-devsession-android-builds t)
 
 (provide 'user-options)
 ;;; user-options.el ends here
