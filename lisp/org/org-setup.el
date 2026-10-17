@@ -121,11 +121,18 @@ Pass-through `:before' advice; ignores its arguments."
   (dolist (cmd '(org-agenda org-agenda-list org-todo-list
                             org-tags-view org-search-view))
     (advice-add cmd :before #'me/org-agenda-refresh))
-  ;; Structure-template picker (`C-c C-,'): add a `p' entry.  The stock
-  ;; command would render it as a `#+begin_properties' block, which org does
-  ;; NOT treat as a drawer -- advice below turns `p' into a real
-  ;; `:PROPERTIES:' drawer instead (see
-  ;; `me/org-insert-structure-template--properties-drawer').
+  ;; Structure-template picker (`C-c C-,'): `p' and `l' get drawer entries
+  ;; and stock `l' (export latex) moves to `L'.  The stock command would
+  ;; render these as `#+begin_foo' special blocks, which org does NOT treat
+  ;; as drawers -- the advice below turns `p'/`l' into real `:PROPERTIES:'
+  ;; / `:LOGBOOK:' drawers instead (see
+  ;; `me/org-insert-structure-template--drawers').  The picker passes the
+  ;; alist VALUE back as the template type, so `l' and `L' must not share
+  ;; the stock value: the stock `l' entry is deleted, not shadowed.
+  (setq org-structure-template-alist
+        (delete '("l" . "export latex") org-structure-template-alist))
+  (add-to-list 'org-structure-template-alist '("L" . "export latex"))
+  (add-to-list 'org-structure-template-alist '("l" . "logbook"))
   (add-to-list 'org-structure-template-alist '("p" . "properties"))
   :hook
   ;; `electric-indent-local-mode' is disabled per-buffer (in the lambda
@@ -884,28 +891,30 @@ to plain `find-file' for the duration of the single open."
   (let ((org-link-frame-setup '((file . find-file))))
     (org-open-at-point)))
 
-(defun me/org-insert-properties-drawer ()
-  "Insert an org `:PROPERTIES:' drawer at point, point on the middle line.
+(defun me/org-insert-drawer (name)
+  "Insert an org `:NAME:' drawer at point, point on the middle line.
 
-Leaves
+NAME is upcased.  Leaves, e.g. for NAME = PROPERTIES,
 
   :PROPERTIES:
   POINT
   :END:
 
-so the next `:name: value:' line lands inside the drawer.  Placement
-mirrors `org-insert-structure-template': mid-line the drawer breaks
-the line first; indentation matches the current column.  Reachable
-from the structure-template picker (`C-c C-,', `p') via the advice
-below, or directly with `M-x me/org-insert-properties-drawer'."
-  (interactive)
+so the next line typed lands inside the drawer (`:name: value:' for
+properties, clock lines for LOGBOOK).  Placement mirrors
+`org-insert-structure-template': mid-line the drawer breaks the line
+first; indentation matches the current column.  Reachable from the
+structure-template picker (`C-c C-,', `p' / `l') via the advice below,
+or directly with `M-x me/org-insert-drawer'."
+  (interactive "sDrawer name: ")
+  (setq name (upcase name))
   (let ((column (current-indentation)))
     ;; Same bol-vs-mid-line rule as `org-insert-structure-template':
     ;; at bol (or on a whitespace-only line) insert here, else break.
     (unless (save-excursion (skip-chars-backward " \t") (bolp))
       (insert "\n"))
     (indent-to column)
-    (insert ":PROPERTIES:\n")
+    (insert ":" name ":\n")
     (indent-to column)
     (insert "\n")
     ;; Point now sits on the blank middle line's successor (the :END:
@@ -919,16 +928,19 @@ below, or directly with `M-x me/org-insert-properties-drawer'."
     (forward-line -1)
     (end-of-line)))
 
-(defun me/org-insert-structure-template--properties-drawer (orig type)
-  "Route the structure template `p'/`properties' to a real drawer.
+(defun me/org-insert-structure-template--drawers (orig type)
+  "Route the structure templates `p'/`l' to real drawers.
 AROUND advice for `org-insert-structure-template'.  The stock command
 renders every `org-structure-template-alist' entry as a `#+begin_foo'
-special block; properties only work as a DRAWER (`:PROPERTIES:' /
-`:END:'), so those two names bypass the stock block inserter and call
-`me/org-insert-properties-drawer'.  Every other type passes through."
-  (if (member (downcase (car (split-string type))) '("p" "properties"))
-      (me/org-insert-properties-drawer)
-    (funcall orig type)))
+special block; properties and logbooks only work as DRAWERS, so those
+names bypass the stock block inserter and call
+`me/org-insert-drawer'.  Everything else passes through, including
+`L' (export latex, moved off `l' -- see the org use-package
+`:config')."
+  (pcase type
+    ((or "p" "properties") (me/org-insert-drawer "PROPERTIES"))
+    ((or "l" "logbook")    (me/org-insert-drawer "LOGBOOK"))
+    (_ (funcall orig type))))
 
 (with-eval-after-load 'org
   (require 'org-list)
@@ -944,10 +956,11 @@ special block; properties only work as a DRAWER (`:PROPERTIES:' /
   (define-key org-mode-map (kbd "S-<return>")   #'me/org-insert-continuation-below)
   (advice-add 'org-return :around #'me/org--return-continue-list)
   ;; Structure-template picker (`C-c C-,', meow `SPC c C-,'): `p' inserts a
-  ;; `:PROPERTIES:' drawer (see the defuns above and the alist entry in the
-  ;; org use-package `:config'); all other templates behave stock.
+  ;; `:PROPERTIES:' drawer and `l' a `:LOGBOOK:' drawer (see the defuns
+  ;; above and the alist entries in the org use-package `:config', which
+  ;; also move export latex from `l' to `L'); everything else is stock.
   (advice-add 'org-insert-structure-template :around
-              #'me/org-insert-structure-template--properties-drawer)
+              #'me/org-insert-structure-template--drawers)
   ;; Timestamps: `C-c .' -> INACTIVE [YYYY-MM-DD], `C-c >' (shift-.) ->
   ;; active <YYYY-MM-DD>.  Swapped from org's stock bindings (`C-c .' active,
   ;; `C-c !' inactive) so the common case (inactive, via `SPC c .') sits on the
