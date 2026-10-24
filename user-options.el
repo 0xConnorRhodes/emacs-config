@@ -64,7 +64,9 @@
 ;; (customize-set-variable 'me-chat-with-file-model "provider/model-name") ; placeholder in the public edition
 
 ;; Whether devsessions may ship APKs via scripts/bin/android-release.
-;; nil      -> land source with `devsession-land', the user builds the APK
+;; nil      -> no mainframe-local gradle for this session; APK changes
+;;             still ship — android-release --force delegates to the
+;;             thinkpad build server and deploys to the phone sync folder
 ;; t        -> android-release delegates the build to the thinkpad build
 ;;             server and deploys to the phone sync folder
 (customize-set-variable 'me-devsession-android-builds t)
