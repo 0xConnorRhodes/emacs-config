@@ -96,7 +96,6 @@
 (require 'pod2)
 (require 'bongo-config)
 (require 'eshell-conf)
-(require 'devsession)
 (require 'agent-messenger)
 (require 'chat-with-file)
 (require 'enlight-config)
@@ -125,7 +124,7 @@
 ;;
 ;; `defcustom' is the other trap. Its default initializer
 ;; (`custom-initialize-reset') writes the already-bound value back, so a
-;; changed default (e.g. adding an entry to `me-devsession-dirs') stays
+;; changed default (e.g. adding an entry to `me-abook-dirs') stays
 ;; invisible until restart. After each module `load-file' we re-apply that
 ;; file's `defcustom' standard values unless Customize /
 ;; `customize-set-variable' already owns the symbol (`user-options.el' is
@@ -153,7 +152,6 @@ the `require's are no-ops, so we force-load the modules listed below.")
     ("vplay" . "lisp/")
     ("abook" . "lisp/")
     ("bongo-config" . "lisp/")
-    ("devsession" . "lisp/")
     ("agent-messenger" . "lisp/")
     ("chat-with-file" . "lisp/")
     ("eshell-conf" . "lisp/")

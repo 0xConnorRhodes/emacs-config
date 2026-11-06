@@ -454,8 +454,6 @@ so other sources (ssh, gpg, the default `read-passwd') still run."
 ;;             fresh Eshell (TRAMP when remote); anything else → fresh
 ;;             Ghostel (ET to mainframe, local login shell locally,
 ;;             TRAMP spawn for other remotes)
-;;   SPC d e — queue a devsession (CouchDB + prompt buffer)
-;;   SPC d j — attach to a running devsession (Ghostel + dtach)
 ;; TUI apps launched from Eshell are still routed to Ghostel via
 ;; `ghostel-eshell-visual-command-mode' (see eshell-conf.el).
 (with-eval-after-load 'meow
