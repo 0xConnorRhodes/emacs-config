@@ -150,7 +150,7 @@ back to `meow-mark-symbol' (the previous global `M' binding).  Lets a
 motion-state mode reclaim `M' for multi-select — e.g. pod-mode marks
 library rows — without giving up `M' globally.
 Register an entry from the mode's own setup file, like
-`me/motion-enter-alist' (see pod.el).")
+`me/motion-enter-alist' (see pod2.el).")
 
 (defun me/motion-mark ()
   "Mark the entry under point — Meow motion-state `M'.

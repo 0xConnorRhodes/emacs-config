@@ -448,7 +448,6 @@ so other sources (ssh, gpg, the default `read-passwd') still run."
 ;;   SPC d g — fresh local Ghostel terminal, cwd ~/code/example
 ;;   SPC d p — vplay video library browser (native Emacs list; see vplay.el)
 ;;   SPC d b — abook audiobook library browser (native Emacs list; abook.el)
-;;   SPC d c — pod podcast library browser (native Emacs list; pod.el)
 ;;   SPC d m — fresh Ghostel ET session to mainframe, cwd ~/code/example
 ;;   SPC d s — this buffer's dir in the *other* shell: Ghostel buffer →
 ;;             fresh Eshell (TRAMP when remote); anything else → fresh
@@ -462,7 +461,6 @@ so other sources (ssh, gpg, the default `read-passwd') still run."
    '("dg" . me/terminal)
    '("dp" . me/vplay)
    '("db" . me/abook)
-   '("dc" . me/pod)
    '("dm" . me/ghostel-mainframe)
    '("ds" . me/shell-swap)
    ;; SPC i m — Claude Code in a Ghostel buffer, working dir $NOTES_DIR.
