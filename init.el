@@ -92,7 +92,6 @@
 (require 'api-key)
 (require 'vplay)
 (require 'abook)
-(require 'pod)
 (require 'pod2)
 (require 'bongo-config)
 (require 'eshell-conf)
