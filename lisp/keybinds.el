@@ -68,7 +68,7 @@
   "Pick a file in the notes vault ($NOTES_DIR) and visit it as a buffer."
   (interactive)
   (let ((default-directory (file-name-as-directory
-                            (or (getenv "NOTES_DIR") "~/n"))))
+                            (or (getenv "NOTES_DIR") "~/notes"))))
     (call-interactively #'find-file)))
 
 (defun me/half-page-up ()
