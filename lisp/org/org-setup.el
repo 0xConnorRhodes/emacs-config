@@ -19,7 +19,7 @@
 ;; Emacs — overridable via $NOTES_DIR (set by home.sessionVariables on nix,
 ;; by configs/zsh/zshrc on traveller). Derive all subdirs from this so a
 ;; rename only touches the env var.
-(defconst me/notes-dir (expand-file-name (or (getenv "NOTES_DIR") "~/n"))
+(defconst me/notes-dir (expand-file-name (or (getenv "NOTES_DIR") "~/notes"))
   "Canonical notes vault directory.")
 
 (defvar org-agenda-files)                  ; free-var silence for byte-compile
