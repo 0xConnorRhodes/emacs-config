@@ -4,8 +4,8 @@
 ;;; agent about the file in the buffer that launched it, and watch the agent
 ;;; edit that file in place.
 ;;;
-;;; This reuses the *agent-messenger* UX pattern (read-only transcript above an
-;;; editable prompt, streaming reply, tool badges, clickable paths) and the
+;;; The UX pattern: a read-only transcript above an editable prompt,
+;;; streaming reply, tool badges, clickable paths. It uses the
 ;;; *agent-context* primitive (one folder per agent under
 ;;; `me-chat-with-file-agent-root', carrying AGENTS.md + messenger.json), but
 ;;; the transport is fully LOCAL:
@@ -18,7 +18,7 @@
 ;;;        ▼
 ;;;   prompt / tool / delta / agent_settled events  ──►  rendered live
 ;;;
-;;; Nothing is sent to the remote agent-messenger service or to CouchDB. The
+;;; Nothing is sent to a remote service or to CouchDB. The
 ;;; agent runs on the same machine as Emacs, so it edits the very file the
 ;;; user has open. Agent context folders are read straight off the local
 ;;; filesystem (a clone of the forge `agent_folders' on whatever host this
@@ -67,7 +67,7 @@ agent's instructions and its `messenger.json' selects the harness."
 (defcustom me-chat-with-file-agent-root
   (expand-file-name "~/agents")
   "Root dir of agent folders, looked up on the LOCAL filesystem. Defaults to
-`~/agents' — the same clone the agent-messenger client resolves — so this
+`~/agents' — the agent-folders clone — so this
 works unchanged on any host that has the agent_folders checked out
 (mainframe, traveller, …)."
   :type 'directory
@@ -384,10 +384,9 @@ No-op when `me-chat-with-file-timeout' is nil or no turn is in flight."
 ;; We do NOT splice streamed deltas into a live region. Each event just
 ;; mutates `me/cwf--acc-text'/`--acc-tools' and calls `me/cwf--render', which
 ;; redraws the whole buffer from `me/cwf--messages' PLUS the in-flight turn
-;; (rendered as a normal assistant message: text, then tool badges). This is
-;; exactly how `me/agent-messenger--render' works — transcript = pure function
-;; of state — so the local buffer ends up byte-identical to the remote
-;; agent-messenger thread: same user/agent colors, same "  🔧 tool" badges, no
+;; (rendered as a normal assistant message: text, then tool badges). The
+;; rule is transcript = pure function of state, so the live buffer always
+;; matches the settled rendering: same user/agent colors, same "  🔧 tool" badges, no
 ;; inline reasoning (the header's "generating…" is the indicator), and none of
 ;; the marker-insertion-order pitfalls that streaming into a fixed marker
 ;; caused (see learnings/marker-insertion-type-reverses-streamed-text.md).
@@ -399,7 +398,7 @@ No-op when `me-chat-with-file-timeout' is nil or no turn is in flight."
 
 (defun me/cwf--stream-thinking (_delta)
   "Drop thinking/reasoning deltas.
-agent-messenger shows only the final assistant text + tool badges; its
+Only the final assistant text + tool badges are shown; the
 header-line generating marker is the reasoning indicator. Match that and
 keep reasoning out of the body."
   nil)
@@ -699,9 +698,9 @@ the agent's edits. Narrow mode: splice the scratch file back into the region
 
 (defun me/cwf--render ()
   "Rebuild the buffer from `me/cwf--messages' + the in-flight turn.
-Mirrors `me/agent-messenger--render' (transcript is a pure function of
-state); the in-flight assistant turn is rendered as a normal assistant
-message so the live buffer always looks exactly like a settled one."
+The transcript is a pure function of state; the in-flight assistant
+turn is rendered as a normal assistant message so the live buffer
+always looks exactly like a settled one."
   (let ((saved (if (marker-position me/cwf--prompt-marker)
                    (buffer-substring-no-properties
                     me/cwf--prompt-marker (point-max))
@@ -979,8 +978,8 @@ back into the narrowed region live."
               (me/cwf--render))
             (me/cwf--focus buf)))))))
 
-;; meow state: the chat buffer is editable (insert) like the agent-messenger
-;; thread; `SPC a f' (leader: a = agent, f = file) opens it.
+;; meow state: the chat buffer is editable (insert);
+;; `SPC a f' (leader: a = agent, f = file) opens it.
 (with-eval-after-load 'meow
   (add-to-list 'meow-mode-state-list
                '(chat-with-file-thread-mode . insert))
