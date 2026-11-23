@@ -7,13 +7,10 @@
 ;;;
 ;;; Eshell is the primary shell: `SPC d d' opens it from anywhere, and the
 ;;; built-in `ansi-term' / `term' entry points are aliased to it too.
-;;; Ghostel is reachable via `SPC d g' (plain shell); `SPC d p' opens
-;;; the `vplay' video library browser (a native Emacs list buffer, see
-;;; lisp/vplay.el) and the `abook' audiobook browser (lisp/abook.el). They are
-;;; also used behind the scenes for full-screen TUI apps
-;;; that misbehave in eshell — `ghostel-eshell-visual-command-mode'
-;;; (enabled in eshell-conf.el) routes those to a fresh Ghostel buffer
-;;; automatically.
+;;; Ghostel is reachable via `SPC d g' (plain shell), and is also used
+;;; behind the scenes for full-screen TUI apps that misbehave in eshell —
+;;; `ghostel-eshell-visual-command-mode' (enabled in eshell-conf.el) routes
+;;; those to a fresh Ghostel buffer automatically.
 ;;;
 ;;; `SPC d s' opens *this buffer's* directory in the other shell —
 ;;; Eshell from a Ghostel buffer and vice versa, local or remote
@@ -446,8 +443,6 @@ so other sources (ssh, gpg, the default `read-passwd') still run."
 ;; meow state):
 ;;   SPC d d — fresh Eshell (each call starts a new session)
 ;;   SPC d g — fresh local Ghostel terminal, cwd ~/code/example
-;;   SPC d p — vplay video library browser (native Emacs list; see vplay.el)
-;;   SPC d b — abook audiobook library browser (native Emacs list; abook.el)
 ;;   SPC d m — fresh Ghostel ET session to mainframe, cwd ~/code/example
 ;;   SPC d s — this buffer's dir in the *other* shell: Ghostel buffer →
 ;;             fresh Eshell (TRAMP when remote); anything else → fresh
@@ -459,13 +454,9 @@ so other sources (ssh, gpg, the default `read-passwd') still run."
   (meow-leader-define-key
    '("dd" . me/eshell)
    '("dg" . me/terminal)
-   '("dp" . me/vplay)
-   '("db" . me/abook)
    '("dm" . me/ghostel-mainframe)
    '("ds" . me/shell-swap)
    ;; SPC i m — Claude Code in a Ghostel buffer, working dir $NOTES_DIR.
-   ;; `i h' (browsel-gemini-send) is the other AI-dispatch key under this
-   ;; prefix, so the LLM tools are grouped under SPC i.
    '("i m" . me/ghostel-claude-notes)))
 
 (provide 'terminal)

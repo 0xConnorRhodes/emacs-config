@@ -64,7 +64,7 @@
   (put 'dired-find-alternate-file 'disabled nil))
 
 ;;; --- ijkl motion dispatchers (yazi/ranger-style) --------------------------
-;; Motion-state buffers (dired, vplay, enlight, ...) share a single
+;; Motion-state buffers (dired, ibuffer, enlight, ...) share a single
 ;; `meow-motion-state-keymap' (bound in keybinds.el) whose `i'/`k' do
 ;; up/down via `meow-prev'/`meow-next'.  `l' (descend/open) and `j' (parent
 ;; dir) route through `me/motion-enter'/`me/motion-up' below, which dispatch
@@ -76,7 +76,7 @@
 ;; Why these live in the motion-state keymap and not the mode's local map:
 ;; `meow-motion-state-keymap' is in `emulation-mode-map-alists', which has
 ;; higher precedence than `current-local-map', so an explicit `j'/`l' binding
-;; there wins over anything in `dired-mode-map' / `me/vplay-mode-map'.
+;; there wins over anything in `dired-mode-map'.
 ;; (Motion state is a sparse, NON-suppressed map: only its explicitly-bound
 ;; keys — `i'/`k'/`j'/`l'/`W'/... — are claimed; the rest fall through to the
 ;; local map.  See learnings/meow-state-keymaps-swallow-unbound-keys.md.)
@@ -87,7 +87,7 @@
 `l' is bound in `meow-motion-state-keymap' (keybinds.el) and dispatches
 through `me/motion-enter'; the command for the current mode (matched
 via `derived-mode-p') is called interactively.  Unregistered modes fall
-back to `meow-line'.  Lets any motion-state mode (dired, vplay, ...)
+back to `meow-line'.  Lets any motion-state mode (dired, ibuffer, ...)
 claim the `l' descend/open key without editing this file.")
 
 (defvar me/motion-up-alist
@@ -130,7 +130,7 @@ back to `meow-cancel-selection' (the previous global `g' binding).  Lets
 a motion-state mode reclaim `g' for its refresh/revert command — e.g.
 ibuffer-mode -> `ibuffer-update' — without giving up `g' globally.
 Register an entry from the mode's own setup file, like
-`me/motion-enter-alist' (see vplay.el).")
+`me/motion-enter-alist'.")
 
 (defun me/motion-revert ()
   "Refresh/revert the current view — Meow motion-state `g'.
@@ -140,26 +140,6 @@ previous global `g' behavior is preserved outside registered modes."
   (interactive)
   (call-interactively
    (or (me/motion--lookup me/motion-revert-alist) #'meow-cancel-selection)))
-
-(defvar me/motion-mark-alist nil
-  "Alist mapping major-mode symbols to their motion-state `M' command.
-`M' is bound in `meow-motion-state-keymap' (keybinds.el) and dispatches
-through `me/motion-mark'; the command for the current mode (matched
-via `derived-mode-p') is called interactively.  Unregistered modes fall
-back to `meow-mark-symbol' (the previous global `M' binding).  Lets a
-motion-state mode reclaim `M' for multi-select — e.g. pod-mode marks
-library rows — without giving up `M' globally.
-Register an entry from the mode's own setup file, like
-`me/motion-enter-alist' (see pod2.el).")
-
-(defun me/motion-mark ()
-  "Mark the entry under point — Meow motion-state `M'.
-Dispatches on `me/motion-mark-alist' (derived-mode match); falls back
-to `meow-mark-symbol' in unregistered motion-state modes, so the
-previous global `M' behavior is preserved outside registered modes."
-  (interactive)
-  (call-interactively
-   (or (me/motion--lookup me/motion-mark-alist) #'meow-mark-symbol)))
 
 ;;; --- return to Eshell on `q' ----------------------------------------------
 ;; When Dired is launched from an Eshell buffer (e.g. via the `d' alias ->
