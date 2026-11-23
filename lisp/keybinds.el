@@ -79,7 +79,11 @@ falls back to `directory-files-recursively' minus dotfiles/dotdirs."
   "Fuzzy-pick any file anywhere under the notes vault ($NOTES_DIR).
 Unlike `find-file', candidates are the whole tree flattened, so typing
 \"scott\" from the vault root matches resources/people/scott-allen.org.
-Input that matches no file (accept it with M-j) creates that path."
+Matching is orderless (space-separated fuzzy terms, see
+completion-setup.el).  To create a new file, type its path and accept
+the raw input with M-RET (`vertico-exit-input').  Category is
+`project-file', not `file', so the `file' override (basic first)
+in completion-setup.el doesn't prefix-match before orderless."
   (interactive)
   (let* ((dir (file-name-as-directory
                (expand-file-name (or (getenv "NOTES_DIR") "~/notes"))))
@@ -88,7 +92,7 @@ Input that matches no file (accept it with M-j) creates that path."
                   "Note: "
                   (lambda (str pred action)
                     (if (eq action 'metadata)
-                        '(metadata (category . file))
+                        '(metadata (category . project-file))
                       (complete-with-action action files str pred))))))
     (find-file (expand-file-name choice dir))))
 
@@ -727,7 +731,7 @@ Ends the current recording if one is in progress; otherwise starts one."
   ;; Because `k' is the Meta prefix, `SPC k k' resolves to `M-k' and
   ;; `SPC k x' to `M-x'.  Swap the two so that the natural double-tap
   ;; `SPC k k' opens the command palette (execute-extended-command — all
-  ;; functions, vertically completed via fido-vertical-mode), while
+  ;; functions, vertically completed via vertico), while
   ;; `SPC k x' kills a sentence.  execute-extended-command is still on
   ;; `:' in normal state (see meow-setup).
   (global-set-key (kbd "M-k") #'execute-extended-command)

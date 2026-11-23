@@ -22,7 +22,6 @@
   :config
   (prefer-coding-system 'utf-8)
   (set-language-environment "UTF-8")
-  (fido-vertical-mode 1)             ; built-in vertical minibuffer completion
   ;; No continuation arrows in the fringes when a line wraps (word-wrap /
   ;; truncate-lines nil).  The default `continuation' entry maps to the
   ;; left/right curly-arrow bitmaps shown at the frame edge on every wrapped
@@ -75,6 +74,7 @@
 (add-to-list 'default-frame-alist '(font . "GeistMono Nerd Font 20"))
 
 ;;; --- feature modules -----------------------------------------------------
+(require 'completion-setup)
 (require 'files-setup)
 (require 'windows-setup)
 (require 'org-setup)

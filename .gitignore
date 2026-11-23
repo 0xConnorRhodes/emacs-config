@@ -33,3 +33,4 @@ projects
 # file is config, so track only that.
 eshell/*
 !eshell/alias
+history

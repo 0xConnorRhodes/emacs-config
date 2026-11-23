@@ -375,7 +375,7 @@ with none, jump to the overall highest-ranked directory."
 
 fzf (used by `ji' in zsh) is a full-screen TUI and can't render inside
 eshell, so this prompts via Emacs' own `completing-read', which pairs
-with fido-vertical-mode for vertical fuzzy-style picking.  Candidates
+with vertico + orderless for vertical fuzzy picking.  Candidates
 come straight from `zoxide query --list' — zoxide.el's `zoxide-open-with'
 was surfacing non-zoxide paths."
   (let* ((candidates
@@ -412,12 +412,14 @@ was surfacing non-zoxide paths."
 ;; `completion-styles': appending the `substring' style (after the
 ;; defaults, so prefix matching still wins when it hits) lets TAB match
 ;; a unique substring anywhere in the final path segment.  Buffer-local
-;; so the minibuffer's own completion behavior is untouched.
+;; so the minibuffer's own completion behavior is untouched.  The list is
+;; spelled out (Emacs's stock default + substring) rather than built from
+;; `default-value': the global default is now (orderless basic), and
+;; orderless in TAB completion never inserts a common prefix.
 (add-hook 'eshell-mode-hook
           (lambda ()
             (setq-local completion-styles
-                        (append (default-value 'completion-styles)
-                                '(substring)))))
+                        '(basic partial-completion emacs22 substring))))
 
 ;;; --- rsync: remote `host:path' tab completion ---------------------------
 ;; zsh's `_rsync' completes paths on the far end of an ssh connection.
