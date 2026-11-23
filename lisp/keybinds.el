@@ -42,13 +42,11 @@
 (declare-function meow-unpop-to-mark     "meow-command")
 (declare-function meow-keypad              "meow-keypad")
 (declare-function eldoc-doc-buffer        "eldoc")
-(declare-function browsel-gemini-send     "browsel-gemini" (url))
 (declare-function me/s2-insert-clipboard-image "s2-storage")
 ;; Motion-state ijkl dispatchers (defined in dired-setup.el, loaded first).
 (declare-function me/motion-enter          "dired-setup")
 (declare-function me/motion-up             "dired-setup")
 (declare-function me/motion-revert         "dired-setup")
-(declare-function me/motion-mark           "dired-setup")
 (defvar meow-cheatsheet-layout)
 (defvar meow-cheatsheet-layout-qwerty)
 (defvar meow-char-thing-table)
@@ -584,10 +582,6 @@ Ends the current recording if one is in progress; otherwise starts one."
     '("o b" . browse-url-of-file)
         ;; magit
         '("g s" . magit-status)
-        ;; browsel-gemini: send the region (or buffer) + a prompt to a
-        ;; Gemini tab.  Picker asks for the gem (or `C-u' to skip and use
-        ;; the default app).
-        '("i h" . browsel-gemini-send)
         '("C" . org-capture)
        ;; SPC m -- notes + org TODO.  `a' opens Org's agenda dispatcher
        ;; menu (day view, TODO list, tags view, ...).  `t' changes the
@@ -624,7 +618,7 @@ Ends the current recording if one is in progress; otherwise starts one."
   ;; Motion keys from https://joshblais.com/blog/meow-in-emacs/
   ;; `l'/`j' dispatch through `me/motion-enter'/`me/motion-up' so the ijkl
   ;; inverted-T acts yazi/ranger-style across motion-state modes (dired,
-  ;; vplay, ...): l = descend/open, j = parent dir.  Each mode registers
+  ;; ibuffer, ...): l = descend/open, j = parent dir.  Each mode registers
   ;; its own descend/parent command in `me/motion-enter-alist' /
   ;; `me/motion-up-alist' (dired-setup.el); unregistered modes fall back
   ;; to `meow-line'/`meow-left'.
@@ -634,7 +628,6 @@ Ends the current recording if one is in progress; otherwise starts one."
    '("L" . (lambda () (interactive) (meow-line 1) (meow-reverse)))
    '("l" . me/motion-enter)
    '("j" . me/motion-up)
-   '("M" . me/motion-mark)   ; pod marks rows; else meow-mark-symbol
    '("v" . meow-search)
    '("V" . meow-visit)
    '("%" . meow-block)

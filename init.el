@@ -6,7 +6,6 @@
 ;;; --- modules -------------------------------------------------------------
 (add-to-list 'load-path (expand-file-name "lisp/" user-emacs-directory))
 (add-to-list 'load-path (expand-file-name "lisp/org/" user-emacs-directory))
-(add-to-list 'load-path (expand-file-name "lisp/browsel/" user-emacs-directory))
 (require 'package-setup)
 
 ;;; --- core editor / UI defaults ------------------------------------------
@@ -90,17 +89,12 @@
 (require 'meow-tutor-ergo)
 (require 'terminal)
 (require 'api-key)
-(require 'vplay)
-(require 'abook)
-(require 'pod2)
-(require 'bongo-config)
 (require 'eshell-conf)
 (require 'chat-with-file)
 (require 'enlight-config)
 (require 'dictation)
 (require 'locked-mode)
 (require 's2-storage)
-(require 'browsel-setup)
 
 ;; Personal knobs (harness/model/build flags). Loaded LAST so it can
 ;; override the defcustom defaults defined above.  Lives at the config
@@ -122,7 +116,7 @@
 ;;
 ;; `defcustom' is the other trap. Its default initializer
 ;; (`custom-initialize-reset') writes the already-bound value back, so a
-;; changed default (e.g. adding an entry to `me-abook-dirs') stays
+;; changed default (e.g. a new `me/s2-remote-dest') stays
 ;; invisible until restart. After each module `load-file' we re-apply that
 ;; file's `defcustom' standard values unless Customize /
 ;; `customize-set-variable' already owns the symbol (`user-options.el' is
@@ -147,21 +141,12 @@ the `require's are no-ops, so we force-load the modules listed below.")
     ("sessions-setup" . "lisp/")
     ("meow-tutor-ergo" . "lisp/")
     ("terminal" . "lisp/")
-    ("vplay" . "lisp/")
-    ("abook" . "lisp/")
-    ("bongo-config" . "lisp/")
     ("chat-with-file" . "lisp/")
     ("eshell-conf" . "lisp/")
     ("enlight-config" . "lisp/")
     ("dictation" . "lisp/")
     ("locked-mode" . "lisp/")
-    ("s2-storage" . "lisp/")
-    ("browsel-setup" . "lisp/")
-    ;; browsel-setup does (require 'browsel-common), which is a no-op once
-    ;; the feature is in `features' — so the defconst/defun updates never
-    ;; land on reload. Force load-file the personal backends directly.
-    ("browsel-common" . "lisp/browsel/")
-    ("browsel-gemini" . "lisp/browsel/"))
+    ("s2-storage" . "lisp/"))
   "Alist of (FEATURE . DIR) under `user-emacs-directory' to force-load on reload.")
 
 (defun me/reload--file-defcustoms (file)
