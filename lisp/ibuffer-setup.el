@@ -4,8 +4,8 @@
 ;;; are the navigation cluster (i/k = up/down the buffer list, l = open
 ;;; the buffer under point via `me/motion-enter-alist') while every
 ;;; marking/deletion key (m, d, x, u, ...) falls through to
-;;; `ibuffer-mode-map' unchanged.  Mirrors how `dired-setup' / `vplay'
-;;; layer ijkl navigation over a motion-state buffer.
+;;; `ibuffer-mode-map' unchanged.  Mirrors how `dired-setup'
+;;; layers ijkl navigation over a motion-state buffer.
 ;;;
 ;;; `ibuffer-mode' derives from `special-mode', so Meow's fallback
 ;;; `meow--mode-guess-state' *should* pick motion (no a-z key in
@@ -17,7 +17,7 @@
 ;;; `suppress-keymap' as `undefined' — they never reach
 ;;; `ibuffer-mode-map', so the marking/deletion keys appear dead.  Pinning
 ;;; ibuffer-mode to motion state deterministically skips the guess — the
-;;; same approach used for `enlight-mode' / `me/vplay-mode' (and what
+;;; same approach used for `enlight-mode' (and what
 ;;; `dired-mode' only gets by luck of its map being live when the guess
 ;;; runs).  Motion state's keymap is a sparse, NON-suppressed map, so only
 ;;; the explicitly-bound movement keys (i/k/j/l, from
@@ -133,15 +133,15 @@ second update)."
 (with-eval-after-load 'meow
   (add-to-list 'meow-mode-state-list '(ibuffer-mode . motion))
   ;; Wire motion-state `l' to `me/ibuffer-visit' (sessions-setup.el) —
-  ;; the same dired / vplay pattern (`l' = open the entry under point,
-  ;; like dired's `l' -> `dired-find-file' and vplay's `l' ->
-  ;; `me/vplay-open').  Without this entry `l' falls through to the
-  ;; `meow-line' fallback, which does nothing useful in a buffer list.
+  ;; the same dired pattern (`l' = open the entry under point, like
+  ;; dired's `l' -> `dired-find-file').  Without this entry `l' falls
+  ;; through to the `meow-line' fallback, which does nothing useful in a
+  ;; buffer list.
   ;; `me/ibuffer-visit' keeps buffers in their workspace: on a buffer
   ;; line it switches to that buffer's workspace (splits restored), on
   ;; a group heading it switches to that workspace.  `j' is left on its
   ;; `meow-left' fallback: ibuffer has no "parent directory" concept,
-  ;; so there is no analogue to dired's / vplay's `j' = up.
+  ;; so there is no analogue to dired's `j' = up.
   (add-to-list 'me/motion-enter-alist
                '(ibuffer-mode . me/ibuffer-visit))
   ;; Reclaim motion-state `g' for ibuffer's refresh command.  The global
