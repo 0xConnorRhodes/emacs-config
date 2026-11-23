@@ -64,12 +64,33 @@
 (defvar eldoc--doc-buffer)
 (defvar defining-kbd-macro)
 
+(defun me/find-note--files (dir)
+  "Return every file under DIR, relative to DIR (fzf-style flat list).
+Uses fd when available (fast, skips hidden + gitignored files), else
+falls back to `directory-files-recursively' minus dotfiles/dotdirs."
+  (if (executable-find "fd")
+      (let ((default-directory dir))
+        (process-lines "fd" "--type" "f" "--color" "never"))
+    (seq-remove (lambda (f) (string-match-p "\\(?:\\`\\|/\\)\\." f))
+                (mapcar (lambda (f) (file-relative-name f dir))
+                        (directory-files-recursively dir "")))))
+
 (defun me/find-note ()
-  "Pick a file in the notes vault ($NOTES_DIR) and visit it as a buffer."
+  "Fuzzy-pick any file anywhere under the notes vault ($NOTES_DIR).
+Unlike `find-file', candidates are the whole tree flattened, so typing
+\"scott\" from the vault root matches resources/people/scott-allen.org.
+Input that matches no file (accept it with M-j) creates that path."
   (interactive)
-  (let ((default-directory (file-name-as-directory
-                            (or (getenv "NOTES_DIR") "~/notes"))))
-    (call-interactively #'find-file)))
+  (let* ((dir (file-name-as-directory
+               (expand-file-name (or (getenv "NOTES_DIR") "~/notes"))))
+         (files (me/find-note--files dir))
+         (choice (completing-read
+                  "Note: "
+                  (lambda (str pred action)
+                    (if (eq action 'metadata)
+                        '(metadata (category . file))
+                      (complete-with-action action files str pred))))))
+    (find-file (expand-file-name choice dir))))
 
 (defun me/half-page-up ()
   "Scroll up by half a window (vim-style C-u)."
