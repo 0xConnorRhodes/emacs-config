@@ -811,6 +811,11 @@ matching item below and enter insert state; otherwise behave normally."
 ;;   (`me/org-fold-all', bound in keybinds.el).
 
 (declare-function org-cycle         "org")
+(declare-function org-list-struct   "org-list")
+(declare-function org-list-has-child-p "org-list")
+(declare-function org-list-get-item-end-before-blank "org-list")
+(declare-function outline-next-heading "outline")
+(defvar org-cycle-subtree-status)
 (declare-function org-demote-subtree "org")
 (declare-function org-fold-hide-sublevels "org-fold")
 (declare-function org-fold-show-all "org-fold")
@@ -823,18 +828,88 @@ TAB/S-TAB behaviour."
   (and (fboundp 'meow-insert-mode-p)
        (meow-insert-mode-p)))
 
+(defun me/org--visibility-signature (beg end)
+  "Return the list of invisible positions in BEG..END.
+This is how a fold state is observed in batch Emacs (no redisplay):
+a position is folded when its `invisible' char property (set by
+org-fold via text properties or overlays, both read by
+`get-char-property') is non-nil.  Two cycle states that produce the
+same signature render identically."
+  (let ((pos beg) sig)
+    (while (< pos end)
+      (when (get-char-property pos 'invisible) (push pos sig))
+      (setq pos (1+ pos)))
+    (nreverse sig)))
+
+(defun me/org--cycle-target ()
+  "Return (BEG END HAS-CHILDREN) for the heading or item at point.
+BEG..END spans the heading subtree or the list item (up to its end
+before any trailing blank line).  HAS-CHILDREN is non-nil when the
+heading has a subheading or the item has a child item.  Return nil
+when point is on neither (a body line, a table, ...), where
+`org-cycle' does something other than local fold cycling."
+  (save-excursion
+    (cond
+     ((org-at-heading-p)
+      (let ((beg (line-beginning-position))
+            (level (funcall outline-level)))
+        (list beg
+              (save-excursion (org-end-of-subtree t t) (point))
+              (save-excursion
+                (outline-next-heading)
+                (and (org-at-heading-p)
+                     (> (funcall outline-level) level))))))
+     ((org-at-item-p)
+      (let* ((beg (line-beginning-position))
+             (struct (org-list-struct)))
+        (list beg
+              (org-list-get-item-end-before-blank beg struct)
+              (org-list-has-child-p beg struct))))
+     (t nil))))
+
+(defun me/org--cycle-skip-redundant ()
+  "Run `org-cycle', skipping a local state that changes nothing.
+Stock local cycling is folded -> children -> subtree -> folded.
+When an item's or heading's children are flat (children exist, but
+nothing below them: no grandchildren, no child body or continuation),
+the children and subtree views are identical, so the press that
+moves children -> subtree visibly does nothing and it takes three
+presses to get back to folded.  Detect that case directly: point is
+on a heading/item WITH children, the cycle changed
+`org-cycle-subtree-status' (a local fold transition happened), yet
+the invisibility signature of the subtree did not change.  Then
+cycle once more within the same press, landing on the next distinct
+state (folded); the second cycle's echo message (FOLDED) is the one
+that remains.  Deeper subtrees change the signature on every press,
+so they keep all three states.  Anything that is not local cycling
+of a heading/item with children (prefix-arg global cycling, tables,
+empty entries, body lines) runs plain `org-cycle' exactly once."
+  (let ((target (and (not current-prefix-arg) (me/org--cycle-target))))
+    (if (not (and target (nth 2 target)))
+        (call-interactively #'org-cycle)
+      (let ((before (me/org--visibility-signature (nth 0 target) (nth 1 target)))
+            (status org-cycle-subtree-status))
+        (call-interactively #'org-cycle)
+        (when (and (not (eq status org-cycle-subtree-status))
+                   (equal before
+                          (me/org--visibility-signature (nth 0 target)
+                                                        (nth 1 target))))
+          (call-interactively #'org-cycle))))))
+
 (defun me/org-tab-dwim ()
   "TAB: demote the heading subtree in insert state; else fold-cycle.
 With meow in INSERT state and point on a heading line, demote the whole
 subtree one heading level (one more `*'; child headings travel along).
-Otherwise run stock `org-cycle' (folded -> children -> subtree), so
-normal state keeps its fold toggling."
+Otherwise fold-cycle via `me/org--cycle-skip-redundant' (stock
+`org-cycle', but flat subtrees toggle folded <-> shown in two
+presses instead of visiting a redundant third state), so normal
+state keeps its fold toggling."
   (interactive)
   (if (and (me/org--insert-state-p) (org-at-heading-p))
       (condition-case nil
           (org-demote-subtree)
         (error nil))
-    (call-interactively #'org-cycle)))
+    (me/org--cycle-skip-redundant)))
 
 (defun me/org-shifttab-dwim ()
   "S-TAB: promote/outdent in insert state; else global fold cycling.
@@ -860,7 +935,7 @@ are swallowed so repeated tapping just stops."
         (org-outdent-item-tree)
       (error nil)))
    ((org-at-heading-p)
-    (call-interactively #'org-cycle))
+    (me/org--cycle-skip-redundant))
    (t
     (call-interactively #'org-shifttab))))
 
