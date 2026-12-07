@@ -595,11 +595,14 @@ folded either way."
     ;; before the new line get their end pulled back (what stock
     ;; `org-insert-heading' does); folds lying entirely inside the
     ;; new line + its newline are deleted -- there is nothing left to
-    ;; fold there.
+    ;; fold there.  A fold overlay is recognised by its `invisible'
+    ;; value: the headline folding spec is `outline' in org 9.7
+    ;; (Emacs 30) and was renamed `org-fold-outline' in org 9.8
+    ;; (Emacs 31); accept both.
     (let ((from (max (point-min) (line-end-position 0)))
           (to (min (point-max) (1+ (line-end-position)))))
       (dolist (o (overlays-in from to))
-        (when (eq (overlay-get o 'invisible) 'outline)
+        (when (memq (overlay-get o 'invisible) '(outline org-fold-outline))
           (if (< (overlay-start o) from)
               ;; Fold starts before the new line: pull its end back,
               ;; keeping the folded subtree above folded (stock
