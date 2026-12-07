@@ -368,7 +368,7 @@ The note is saved as $NOTES_DIR/q/<yymmdd>-<hhmmss>.org, created empty."
     (find-file path)))
 
 ;;; --- Tasks ---------------------------------------------------------------
-;; SPC m e creates a new task note under $NOTES_DIR/t. Same timestamped
+;; SPC m e creates a new task note under $NOTES_DIR/tasks. Same timestamped
 ;; filename scheme as quick notes; the buffer is seeded with a level-1 TODO
 ;; headline and point after `* TODO ' ready to type the title (mirrors the
 ;; Android "New Task" launcher shortcut).
@@ -376,11 +376,11 @@ The note is saved as $NOTES_DIR/q/<yymmdd>-<hhmmss>.org, created empty."
 (declare-function meow-insert "meow-command")
 
 (defun me/new-task ()
-  "Create a new task note under $NOTES_DIR/t and visit it.
-The note is saved as $NOTES_DIR/t/<yymmdd>-<hhmmss>.org, seeded with a
+  "Create a new task note under $NOTES_DIR/tasks and visit it.
+The note is saved as $NOTES_DIR/tasks/<yymmdd>-<hhmmss>.org, seeded with a
 TODO headline. Point starts after `* TODO '."
   (interactive)
-  (let* ((dir (expand-file-name "t" me/notes-dir))
+  (let* ((dir (expand-file-name "tasks" me/notes-dir))
          (stamp (format-time-string "%y%m%d-%H%M%S"))
          (path (expand-file-name (concat stamp ".org") dir)))
     (make-directory dir t)
