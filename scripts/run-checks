@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# run-checks: every deterministic check this repo enforces, in one list.
+#
+# This script is the gate. Its triggers (a git pre-push hook, CI if it
+# ever lands) all call this script, so the list of checks lives here
+# and nowhere else. Reading this file tells you every invariant the
+# repo enforces.
+#
+# To add a check: write it as a standalone script in scripts/, make it
+# exit nonzero on failure and print the fix when it fails, and add one
+# line to CHECKS below. Keep every check fast, offline, and dependent
+# only on repo state, or the gate will be bypassed.
+#
+# Every check runs even if an earlier one fails, so one run reports
+# all violations at once.
+
+set -u
+cd "$(git rev-parse --show-toplevel)"
+
+CHECKS=(
+  scripts/check-emacs-tests
+)
+
+failures=0
+for check in "${CHECKS[@]}"; do
+  echo "=== $check"
+  if [ ! -x "$check" ]; then
+    echo "ERROR: $check is missing or not executable"
+    failures=$((failures + 1))
+    continue
+  fi
+  if ! "$check"; then
+    failures=$((failures + 1))
+  fi
+done
+
+if [ "$failures" -gt 0 ]; then
+  echo "run-checks: $failures check(s) FAILED"
+  exit 1
+fi
+echo "run-checks: all checks passed"

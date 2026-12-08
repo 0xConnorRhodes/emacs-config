@@ -14,9 +14,10 @@ the real observable state (for example fold state via the
 invisible text property), not a stub of it. Include the batch
 output in your final report.
 
-scripts/bin/check-emacs-tests, part of run-checks, runs every
-*-test.el under lisp/ and fails the push if any suite fails, so
-a new test file is gated automatically with no list to update.
+scripts/check-emacs-tests in this repo, called by
+scripts/run-checks, runs every *-test.el under lisp/ and fails if
+any suite fails, so a new test file is gated automatically with no
+list to update.
 
 When testing from a worktree, the load path can silently point
 at the main checkout instead of your edits; check
