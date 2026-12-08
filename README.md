@@ -1,0 +1,51 @@
+# emacs-config
+
+My Emacs configuration: a complete `~/.emacs.d`, kept in its own repo.
+Clone it as `~/.emacs.d` (or symlink the tracked entries into place)
+and start Emacs.
+
+## Layout
+
+- `init.el`, `early-init.el`: entry points. Startup, package setup,
+  and loading the modules under `lisp/`.
+- `custom-vars.el`: the `custom-file`, kept under version control.
+- `user-options.el`: personal knobs, loaded last so they win.
+- `lisp/`: the modules, mostly one file per feature area (`*-setup.el`
+  for built-ins, plus feature modules), with themes under
+  `lisp/themes/` and the org-mode modules under `lisp/org/`.
+- `lisp/**/*-test.el`: batch test suites beside the code they cover.
+- `eshell/alias`: the one eshell file tracked on purpose; the rest of
+  eshell's state is gitignored.
+- `scripts/`: `check-emacs-tests` (the test gate), `run-checks` (the
+  gate dispatcher), and a macOS helper that re-signs Emacs.app with
+  the microphone entitlement.
+- `learnings/`, `changelog.org`: a personal journal of what broke and
+  what changed. Part of this repo.
+
+## Tests
+
+```sh
+scripts/run-checks        # the gate: runs every check
+scripts/check-emacs-tests # just the test suites
+```
+
+`check-emacs-tests` runs every `*-test.el` under `lisp/` in batch
+Emacs and fails if any suite fails. New test files are picked up
+automatically. It deliberately unsets `$NOTES_DIR` so the tests never
+touch the real notes vault.
+
+## Host requirements
+
+The config stores no secret values. What it needs from the host:
+
+| Variable / file | Supplied by | Used by | Default if unset |
+|---|---|---|---|
+| `$NOTES_DIR` | The host's session environment | `lisp/org/org-setup.el` (`me/notes-dir`), `lisp/keybinds.el`, `lisp/terminal.el` | `~/notes` (the code expands `(or (getenv "NOTES_DIR") "~/notes")`) |
+| `$API_SERVER_KEY` | The host's secret provisioning | `lisp/api-key.el` (`me/api-server-key`) | No default: the function signals an error if neither key source exists |
+| `~/.local/.secrets/api_server_key` (a file, not a variable) | The host's secret provisioning, mode 0600 | Same reader, `lisp/api-key.el` | Absent where the variable is the source |
+
+The API key is read fresh at call time from the file when it exists
+(the file is preferred), or from `$API_SERVER_KEY`. Never commit a key
+value to this repo. Anyone running this config must supply `$NOTES_DIR`
+(or accept the `~/notes` default) and one of the two key sources
+themselves.
