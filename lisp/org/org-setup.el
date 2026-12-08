@@ -315,6 +315,17 @@ gracefully."
 ;; SPC m C does the same but first opens Org's date picker so the meeting
 ;; can be created days in advance; <yymmdd> in the filename is the picked
 ;; date, so the file is already named for the day of the meeting.
+;;
+;; A newly created note is stamped (see `me/meeting-note--stamp'): the
+;; meeting name as given, the meeting date, and the creation instant.
+;; The stamp is written into the file content, so it survives the
+;; notes sync into CouchDB and any later edit, unlike a file mtime or
+;; the sync database's updated_at (which is last edit, not creation).
+;; That is what lets a later reader (e.g. an SE note job) match this
+;; note decisively to the meeting and its recording: by meeting_date
+;; plus name, with created_at as the precise creation time.  Existing
+;; files are visited unchanged, so a stamp is always the original
+;; creation stamp, never a rewrite.
 
 (defun me/slugify (string)
   "Convert STRING to a URL-friendly slug.
@@ -325,18 +336,37 @@ Lowercase, spaces to dashes, strip non-alphanumeric, collapse and trim dashes."
     (setq s (replace-regexp-in-string "-+" "-" s))
     (replace-regexp-in-string "^-\\|-$" "" s)))
 
+(defun me/meeting-note--stamp (name time created)
+  "Return the creation stamp for a new meeting note.
+NAME is the meeting name as given, TIME the meeting date (an internal
+time value), and CREATED the creation instant (an internal time
+value).  The stamp is in-buffer settings, one per line:
+#+meeting_name:, #+meeting_date: (YYYY-MM-DD, from TIME), and
+#+created_at: (ISO 8601 with timezone, from CREATED), followed by a
+blank line.  CREATED is kept separate from TIME because the two
+differ whenever a note is created in advance with
+`me/new-meeting-note-on'."
+  (concat "#+meeting_name: " name "\n"
+          "#+meeting_date: " (format-time-string "%Y-%m-%d" time) "\n"
+          "#+created_at: "
+          (format-time-string "%Y-%m-%dT%H:%M:%S%:z" created) "\n"
+          "\n"))
+
 (defun me/new-meeting-note--create (name time)
   "Create a meeting note named NAME dated TIME under $NOTES_DIR/mt and visit it.
 The note is saved as $NOTES_DIR/mt/<yymmdd>-<slug>.org, where YYMMDD is
 derived from TIME (an internal time value) and SLUG is NAME converted by
-`me/slugify'. If the file already exists it is visited unchanged."
+`me/slugify'. A new file is created holding only its creation stamp
+(see `me/meeting-note--stamp'). If the file already exists it is
+visited unchanged."
   (let* ((dir (expand-file-name "mt" me/notes-dir))
          (stamp (format-time-string "%y%m%d" time))
          (slug (me/slugify name))
          (path (expand-file-name (concat stamp "-" slug ".org") dir)))
     (make-directory dir t)
     (unless (file-exists-p path)
-      (with-temp-file path))
+      (with-temp-file path
+        (insert (me/meeting-note--stamp name time (current-time)))))
     (find-file path)))
 
 (defun me/new-meeting-note (name)
