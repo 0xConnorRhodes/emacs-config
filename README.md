@@ -20,7 +20,7 @@ and start Emacs.
   gate dispatcher), and a macOS helper that re-signs Emacs.app with
   the microphone entitlement.
 - `learnings/`, `changelog.org`: a personal journal of what broke and
-  what changed. Part of this repo.
+  what changed.
 
 ## Tests
 
