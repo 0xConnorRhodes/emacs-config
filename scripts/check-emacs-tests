@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# check-emacs-tests: run every batch test harness for the Emacs
+# config (lisp/**/*-test.el) and fail if any suite
+# fails. New *-test.el files are picked up automatically.
+#
+# Three harness shapes exist in the tree:
+#   - ERT suites: loaded, then ert-run-tests-batch-and-exit runs
+#     them; the exit code and the "0 unexpected" line are the verdict.
+#   - Self-running harnesses (they call kill-emacs with the verdict):
+#     loading the file runs the tests; the exit code is the verdict.
+#   - lisp/sessions-setup-test.el needs the installed packages, per
+#     its own header: package-initialize + use-package first.
+#
+# Fix: run the failing suite directly from the emacs-config root
+# with the command this script prints, and make it pass.
+
+set -u
+cd "$(git rev-parse --show-toplevel)"
+
+if ! command -v emacs >/dev/null 2>&1; then
+  echo "check-emacs-tests: emacs not found on PATH (run from a host with Emacs installed)"
+  exit 1
+fi
+
+EMACS_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+failures=0
+suites=0
+
+run() {
+  # run <label> <command...>
+  local label="$1"; shift
+  local out
+  out="$(mktemp)"
+  suites=$((suites + 1))
+  if env -u NOTES_DIR "$@" >"$out" 2>&1; then
+    echo "PASS $label: $(grep -E '^Ran [0-9]+ tests|[0-9]+ failure\(s\)' "$out" | tail -1)"
+  else
+    echo "FAIL $label"
+    tail -n 25 "$out"
+    echo "check-emacs-tests: reproduce with: $*"
+    failures=$((failures + 1))
+  fi
+  rm -f "$out"
+}
+
+while IFS= read -r f; do
+  rel="${f#"$EMACS_DIR"/}"
+  if grep -q "(kill-emacs" "$f"; then
+    run "$rel" emacs --batch -L "$EMACS_DIR/lisp" -L "$EMACS_DIR/lisp/org" -l "$f"
+  elif [ "$rel" = "lisp/sessions-setup-test.el" ]; then
+    run "$rel" emacs --batch \
+      --eval "(package-initialize)" --eval "(require 'use-package)" \
+      -L "$EMACS_DIR/lisp" -l "$f" -f ert-run-tests-batch-and-exit
+  else
+    run "$rel" emacs --batch -L "$EMACS_DIR/lisp" -L "$EMACS_DIR/lisp/org" \
+      -l "$f" -f ert-run-tests-batch-and-exit
+  fi
+done < <(find "$EMACS_DIR/lisp" -name '*-test.el' | sort)
+
+if [ "$suites" -eq 0 ]; then
+  echo "check-emacs-tests: no *-test.el suites found under $EMACS_DIR/lisp"
+  exit 1
+fi
+if [ "$failures" -gt 0 ]; then
+  echo "check-emacs-tests: $failures of $suites suite(s) FAILED"
+  exit 1
+fi
+echo "check-emacs-tests: all $suites suite(s) passed"
