@@ -23,10 +23,13 @@
 
 # state
 places
+places.eld
 recentf
+recentf.eld
 frame-state
 tramp
 projects
+projects.eld
 # EMMS leftover cache dir (player removed; ignore if it reappears)
 /emms/
 # eshell runtime state (history, lastdir, ...) is transient; the alias
