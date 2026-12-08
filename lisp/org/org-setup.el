@@ -230,6 +230,13 @@ Stops when the queue empties or the user opened the agenda themselves
 ;; `#+REVEAL_TRANS:', `#+REVEAL_EXTRA_CSS:' etc.
 (declare-function org-re-reveal-define-backend "org-re-reveal")
 (declare-function org-export-get-backend       "ox")
+(declare-function browse-url-file-url          "browse-url" (file))
+
+;; org-re-reveal calls browse-url-file-url without requiring
+;; browse-url first, so on a fresh install its native compilation
+;; warns that the function is not known to be defined.  Load
+;; browse-url before org-re-reveal so the function is defined.
+(require 'browse-url)
 
 (use-package org-re-reveal
   :after org
