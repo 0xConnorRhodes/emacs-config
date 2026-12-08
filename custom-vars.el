@@ -10,11 +10,18 @@
  ;; Your init file should contain only one such instance.
  ;; If there is more than one, they won't work right.
  '(custom-safe-themes
-   '("21ab713156b322034ad4db477f1d368fcaa758015eb740dc8535e2da02e3fdbb"
+   '("89b538ecc2f258f609c44e613115801cf4e6c44f5a2ac63bdfb52694d5aaacce"
+     "21ab713156b322034ad4db477f1d368fcaa758015eb740dc8535e2da02e3fdbb"
      "0ca4a8417a19ecbbf4538550b90424bf11d5e8caff99c605165cf0a058b52fef"
      default))
  '(org-fold-catch-invisible-edits 'show-and-error nil nil "Customized with use-package org")
- '(package-selected-packages nil))
+ '(package-selected-packages
+   '(enlight ghostel json-mode magit markdown-mode meow nix-mode
+             orderless org-re-reveal tabspaces tokyonight-themes
+             vertico yaml-mode zoxide))
+ '(package-vc-selected-packages
+   '((tokyonight-themes :url
+                        "https://github.com/xuchengpeng/tokyonight-themes"))))
 (custom-set-faces
  ;; custom-set-faces was added by Custom.
  ;; If you edit it by hand, you could mess it up, so be careful.
