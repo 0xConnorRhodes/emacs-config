@@ -2,8 +2,9 @@
 ;;;
 ;;; Exercises `me/meeting-note--stamp' and `me/new-meeting-note--create'
 ;;; in org-setup.el: a newly created meeting note carries its creation
-;;; stamp (meeting name, meeting date, creation instant) in its
-;;; content, and an existing file is visited unchanged, stamp or not.
+;;; stamp (the creation instant only) in its content and opens with
+;;; point after the stamp's blank line, and an existing file is
+;;; visited unchanged, stamp or not.
 ;;;
 ;;; Run from the emacs-config root:
 ;;;
@@ -24,32 +25,31 @@
   (defun meow-insert-mode-p () nil))
 
 (ert-deftest me/meeting-note--stamp-format ()
-  "Stamp lines carry NAME, the date from TIME, and the CREATED instant."
-  (let* ((time (encode-time 0 0 9 8 12 2026 -21600))
-         (created (encode-time 0 31 14 7 12 2026 -21600))
-         (stamp (me/meeting-note--stamp "Sam Sutherland 1on1" time created)))
-    (should (string-prefix-p "#+meeting_name: Sam Sutherland 1on1\n" stamp))
-    (should (string-match-p "^#\\+meeting_date: 2026-12-08$" stamp))
-    (should (string-match-p
-             "^#\\+created_at: 2026-12-07T14:31:00-06:00$" stamp))
-    (should (string-suffix-p "\n\n" stamp))))
+  "The stamp is the CREATED instant only: no name, no meeting date."
+  (let* ((created (encode-time 0 31 14 7 12 2026 -21600))
+         (stamp (me/meeting-note--stamp created)))
+    (should (string= stamp "#+created_at: 2026-12-07T14:31:00-06:00\n\n"))))
 
 (ert-deftest me/new-meeting-note--create-stamps-new-file ()
-  "A new meeting note file is created holding its stamp."
+  "A new meeting note file is created holding only its creation stamp.
+The visited buffer is left with point at the end of the buffer, the
+line after the stamp's blank line."
   (let* ((time (encode-time 0 0 11 8 12 2026))
          (path (expand-file-name "mt/261208-sam-sutherland-1on1.org"
                                  me/notes-dir)))
     (me/new-meeting-note--create "Sam Sutherland 1on1" time)
     (should (file-exists-p path))
+    (should (= (point) (point-max)))
     (let ((content (with-temp-buffer
                      (insert-file-contents path)
                      (buffer-string))))
-      (should (string-prefix-p "#+meeting_name: Sam Sutherland 1on1\n"
-                               content))
-      (should (string-match-p "^#\\+meeting_date: 2026-12-08$" content))
+      (should (string-prefix-p "#+created_at: " content))
       (should (string-match-p
                "^#\\+created_at: [0-9-]+T[0-9:]+\\(Z\\|[+-][0-9:]+\\)$"
-               content)))
+               content))
+      (should (string-suffix-p "\n\n" content))
+      (should-not (string-match-p "#\\+meeting_name:\\|#\\+meeting_date:"
+                                  content)))
     (kill-buffer (get-file-buffer path))))
 
 (ert-deftest me/new-meeting-note--create-leaves-existing-file ()
