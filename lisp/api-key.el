@@ -26,7 +26,7 @@ Used by every emacs feature that calls the api (org-present-cloud)."
   "Return the api.example.com server key (fresh read each call).
 Reads `me/api-server-key-file'; falls back to $API_SERVER_KEY (mainframe
 home-manager); signals `user-error' if neither is available. Not cached so
-re-running traveller setup takes effect without restarting Emacs."
+re-running the host's secret provisioning takes effect without restarting Emacs."
   (or (and (file-exists-p me/api-server-key-file)
            (string-trim
             (with-temp-buffer
@@ -34,7 +34,7 @@ re-running traveller setup takes effect without restarting Emacs."
               (buffer-string))))
       (getenv "API_SERVER_KEY")
       (user-error
-       "No api key: render ~/.local/.secrets/api_server_key (traveller setup) or set $API_SERVER_KEY")))
+       "No api key: render ~/.local/.secrets/api_server_key (the host's secrets setup) or set $API_SERVER_KEY")))
 
 (provide 'api-key)
 ;;; api-key.el ends here

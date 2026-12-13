@@ -329,7 +329,7 @@ completion runs) when the argument at point has no matching prefix."
 
 ;;; --- zoxide: frequency-ranked directory jumping -------------------------
 ;; zoxide.el wraps the `zoxide' binary (installed via Homebrew on the
-;; traveller — see the host's secret provisioning).  Two eshell commands mirror the
+;; laptop — see the host's secret provisioning).  Two eshell commands mirror the
 ;; zsh setup (`j' = jump, `ji' = interactive picker), and every cd silently
 ;; records the new directory in a background process.  Installed via `:ensure'
 ;; from MELPA; the eshell wiring uses `with-eval-after-load' + an explicit

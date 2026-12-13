@@ -94,7 +94,10 @@
 (require 'enlight-config)
 (require 'dictation)
 (require 'locked-mode)
-(require 's2-storage)
+;; The s2 storage module is a machine-local add-on (not tracked here);
+;; load it only where the real file is deployed.
+(when (locate-library "s2-storage")
+  (require 's2-storage))
 
 ;; Personal knobs (harness/model/build flags). Loaded LAST so it can
 ;; override the defcustom defaults defined above.  Lives at the config
@@ -182,8 +185,10 @@ runtime `customize-set-variable' keep winning. See `me/reload-config'."
   (dolist (file me/reload-config-modules)
     (let ((path (expand-file-name (concat (cdr file) (car file) ".el")
                                  user-emacs-directory)))
-      (load-file path)
-      (me/reload--reset-file-defcustoms path))
+      ;; machine-local modules that are not deployed here are skipped
+      (when (file-exists-p path)
+        (load-file path)
+        (me/reload--reset-file-defcustoms path)))
     ;; user-options.el lives at the config root (not lisp/).
     (load-file (expand-file-name "user-options.el" user-emacs-directory))))
 

@@ -37,3 +37,21 @@ projects.eld
 eshell/*
 !eshell/alias
 history
+
+# Local-only files (the central push gate audits this list from the
+# estate checkout): the machine-local agent file, the personal journal
+# and learnings, pi settings, and the private modules that init.el
+# loads when a machine deploys them.
+learnings/
+changelog.org
+CHANGELOG.org
+CHANGELOG.md
+.pi/
+# the private modules are named by class, not by their exact names:
+# the exact names live in the estate's never-track list
+/lisp/org/*.org
+/lisp/org/*-cloud.el
+/lisp/s2-*.el
+AGENTS.md
+publish-manifest.json
+.github/
