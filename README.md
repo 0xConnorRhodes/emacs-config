@@ -13,26 +13,35 @@ and start Emacs.
 - `lisp/`: the modules, mostly one file per feature area (`*-setup.el`
   for built-ins, plus feature modules), with themes under
   `lisp/themes/` and the org-mode modules under `lisp/org/`.
+  Machine-local modules (`lisp/s2-storage.el`, the cloud presentation
+  exporter) are not tracked here: init.el loads them when a machine
+  deploys the real files.
 - `lisp/**/*-test.el`: batch test suites beside the code they cover.
 - `eshell/alias`: the one eshell file tracked on purpose; the rest of
   eshell's state is gitignored.
-- `scripts/`: `check-emacs-tests` (the test gate), `run-checks` (the
-  gate dispatcher), and a macOS helper that re-signs Emacs.app with
-  the microphone entitlement.
-- `learnings/`, `changelog.org`: a personal journal of what broke and
-  what changed.
+- `scripts/`: `check-emacs-tests` (the test gate) and
+  `scripts/bin/run-checks` (the push gate, which delegates to the
+  estate's central checks; full mode runs the test suites too), plus a
+  macOS helper that re-signs Emacs.app with the microphone
+  entitlement.
 
 ## Tests
 
 ```sh
-scripts/run-checks        # the gate: runs every check
-scripts/check-emacs-tests # just the test suites
+scripts/bin/run-checks        # full check: gate, then every batch suite
+scripts/check-emacs-tests     # just the test suites
 ```
 
 `check-emacs-tests` runs every `*-test.el` under `lisp/` in batch
 Emacs and fails if any suite fails. New test files are picked up
 automatically. It deliberately unsets `$NOTES_DIR` so the tests never
 touch the real notes vault.
+
+Pushes are gated by `scripts/bin/run-checks` through the global
+pre-push hook: the estate's central checks (secret scan, forbidden
+private strings, people/notes leak checks, commit rules) run over
+exactly the commits a push would add. Agents working in this checkout
+follow the deployed AGENTS.md at the repo root.
 
 ## Host requirements
 

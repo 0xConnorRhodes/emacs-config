@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# run-checks: the push gate for this repo, and the on-demand check
+# entry. Run it by hand for a full check (the central gate over the
+# whole history, then the Emacs test suites), or let git run it (the
+# global pre-push hook on the maintainer's machines invokes it with
+# git's ref-update lines, and it then scans exactly the commits a push
+# would add).
+#
+# Thin pointer by design: the checks themselves (the secrets scan, the
+# forbidden private strings, the people/notes leak checks, the commit
+# message and identity rules, the never-tracked-files audit) are
+# defined once, centrally, in the estate home checkout, and are read
+# live at check time, so a new rule blocks pushes here without any
+# change to this repo. Fail closed: no central checkout, no gate, no
+# push.
+set -u
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+gate="$HOME/code/home/checks/check-public-gate"
+if [ ! -x "$gate" ]; then
+  echo "run-checks: FAIL: the central check suite is missing at $gate" >&2
+  echo "run-checks: the push stays blocked until that checkout exists" >&2
+  exit 1
+fi
+
+agents="$HOME/code/home/agent-local/emacs-config/AGENTS.md"
+if [ ! -f "$agents" ]; then
+  echo "run-checks: FAIL: the central agent file is missing: $agents" >&2
+  echo "run-checks: the push stays blocked until the estate checkout has it" >&2
+  exit 1
+fi
+if [ ! -f "$root/AGENTS.md" ]; then
+  echo "run-checks: FAIL: the local agent file is missing: $root/AGENTS.md" >&2
+  echo "run-checks: deploy it from the central copy with:" >&2
+  echo "run-checks:   cp $agents $root/AGENTS.md" >&2
+  exit 1
+fi
+if [ "$(sha256sum < "$agents" | cut -d' ' -f1)" \
+    != "$(sha256sum < "$root/AGENTS.md" | cut -d' ' -f1)" ]; then
+  echo "run-checks: FAIL: the local agent file differs from the central copy" >&2
+  echo "run-checks: refresh it with:  cp $agents $root/AGENTS.md" >&2
+  exit 1
+fi
+
+if [ $# -gt 0 ]; then
+  exec "$gate" --repo emacs-config --repo-dir "$root" --stdin
+fi
+
+"$gate" --repo emacs-config --repo-dir "$root" || exit 1
+exec scripts/check-emacs-tests

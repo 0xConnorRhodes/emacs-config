@@ -7,7 +7,8 @@
 ;;; Matching (fzf-like): input is split on spaces into components, every
 ;;; component must match, in any order, and each component matches
 ;;; fuzzily (`orderless-flex': its chars appear in order, gaps allowed).
-;;; So "example person" and "examp" both find resources/people/example-person.org.
+;;; So "example person" and "examp" both find
+;;; resources/people/example-person.org.
 ;;;
 ;;; Ranking: orderless filters but does not score, so
 ;;; `me/completion-sort' ranks literal hits first, then scores fuzzy-only
