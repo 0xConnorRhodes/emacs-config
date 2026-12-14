@@ -64,11 +64,14 @@
 
 (defun me/find-note--files (dir)
   "Return every file under DIR, relative to DIR (fzf-style flat list).
-Uses fd when available (fast, skips hidden + gitignored files), else
-falls back to `directory-files-recursively' minus dotfiles/dotdirs."
+Uses fd when available (fast, skips hidden files), else falls back
+to `directory-files-recursively' minus dotfiles/dotdirs.  The fd call
+passes --no-ignore-vcs: the vault is not a code project, so VCS
+ignore rules (a global gitignore entry, say) must never hide a whole
+vault folder from the picker."
   (if (executable-find "fd")
       (let ((default-directory dir))
-        (process-lines "fd" "--type" "f" "--color" "never"))
+        (process-lines "fd" "--type" "f" "--color" "never" "--no-ignore-vcs"))
     (seq-remove (lambda (f) (string-match-p "\\(?:\\`\\|/\\)\\." f))
                 (mapcar (lambda (f) (file-relative-name f dir))
                         (directory-files-recursively dir "")))))

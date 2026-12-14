@@ -142,3 +142,23 @@
    (meow-line-extend 1)
    (should (equal (meow--selection-type) '(expand . line)))
    (should (= 4 (keybinds-test--line-count (region-beginning) (region-end))))))
+
+(ert-deftest keybinds-find-note-lists-vcs-ignored-files ()
+  "A VCS-ignored folder in the vault still appears in the picker.
+Regression test: a global gitignore entry naming a vault folder made
+`me/find-note' list every folder except that one."
+  (skip-unless (executable-find "fd"))
+  (skip-unless (executable-find "git"))
+  (let* ((dir (make-temp-file "find-note-test" t))
+         (tasks (expand-file-name "tasks" dir)))
+    (unwind-protect
+        (progn
+          (make-directory tasks)
+          (write-region "tasks\n" nil (expand-file-name ".gitignore" dir) nil 'silent)
+          (write-region "x" nil (expand-file-name "example.org" tasks) nil 'silent)
+          (write-region "y" nil (expand-file-name "top.org" dir) nil 'silent)
+          (call-process "git" nil nil nil "-C" dir "init" "-q")
+          (let ((files (me/find-note--files dir)))
+            (should (member "top.org" files))
+            (should (member "tasks/example.org" files))))
+      (delete-directory dir t))))
