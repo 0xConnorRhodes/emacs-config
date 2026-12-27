@@ -8,14 +8,14 @@
 (require 'tramp)
 (require 'tramp-sh) ; defines `tramp-use-scp-direct-remote-copying'
 
-;;; --- run server connections through dash ------------------------------
+;;; --- run server connections through dash ---------------------------------
 ;; By default TRAMP spawns the remote login shell for its inline connection.
-;; Pin server (`/ssh:m:') to dash instead: faster, strict-POSIX, and —
+;; Pin the server (`/ssh:m:') to dash instead: faster, strict-POSIX, and —
 ;; being non-login/non-interactive — it sources none of ~/.bash_profile or
 ;; ~/.bashrc, so the login bash is free to be customised for interactive SSH
 ;; without affecting TRAMP.  On NixOS dash lives at
 ;; /run/current-system/sw/bin/dash once added to environment.systemPackages
-;; (see hosts/example/packages.nix).  Scoped to host "m" only; other ssh
+;; (see the host's NixOS config).  Scoped to host "m" only; other ssh
 ;; targets keep the default (/bin/sh).
 (add-to-list 'tramp-connection-properties
              (list (regexp-quote "/ssh:m:")

@@ -7,7 +7,7 @@
 ;;; Every emacs feature that calls the api (org-present-cloud's
 ;;; /present/publish) reads it through `me/api-server-key' instead of each
 ;;; keeping its own copy in a per-feature .env bundle. On hosts
-;;; without the file (e.g. server), it falls back to $API_SERVER_KEY, which
+;;; without the file, it falls back to $API_SERVER_KEY, which
 ;;; home-manager exports from sops.
 
 (defgroup me/api-key nil
@@ -24,8 +24,8 @@ Used by every emacs feature that calls the api (org-present-cloud)."
 
 (defun me/api-server-key ()
   "Return the api.example.com server key (fresh read each call).
-Reads `me/api-server-key-file'; falls back to $API_SERVER_KEY (server
-home-manager); signals `user-error' if neither is available. Not cached so
+Reads `me/api-server-key-file'; falls back to $API_SERVER_KEY (exported
+by home-manager); signals `user-error' if neither is available. Not cached so
 re-running the host's secret provisioning takes effect without restarting Emacs."
   (or (and (file-exists-p me/api-server-key-file)
            (string-trim

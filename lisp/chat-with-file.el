@@ -21,8 +21,8 @@
 ;;; Nothing is sent to a remote service or to CouchDB. The
 ;;; agent runs on the same machine as Emacs, so it edits the very file the
 ;;; user has open. Agent context folders are read straight off the local
-;;; filesystem (a clone of the forge `agent_folders' on whatever host this
-;;; runs on — server, the laptop, …).
+;;; filesystem (a clone of the agent folders on whatever machine this
+;;; runs on).
 ;;;
 ;;; Entry points:
 ;;;   M-x me/chat-with-file   (or `execute-extended-command'; here bound to M-k)
@@ -68,8 +68,7 @@ agent's instructions and its `messenger.json' selects the harness."
   (expand-file-name "~/agents")
   "Root dir of agent folders, looked up on the LOCAL filesystem. Defaults to
 `~/agents' — the agent-folders clone — so this
-works unchanged on any host that has the agent_folders checked out
-(server, the laptop, …)."
+works unchanged on any machine that has the agent folders checked out."
   :type 'directory
   :group 'me-chat-with-file)
 

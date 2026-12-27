@@ -16,8 +16,8 @@
 
 ;;; --- org-mode ------------------------------------------------------------
 ;; Canonical notes vault. Single source of truth for every notes path in
-;; Emacs — overridable via $NOTES_DIR (set by home.sessionVariables on nix,
-;; by configs/zsh/zshrc on the laptop). Derive all subdirs from this so a
+;; Emacs — overridable via $NOTES_DIR (set by the host's session
+;; environment). Derive all subdirs from this so a
 ;; rename only touches the env var.
 (defconst me/notes-dir (expand-file-name (or (getenv "NOTES_DIR") "~/notes"))
   "Canonical notes vault directory.")

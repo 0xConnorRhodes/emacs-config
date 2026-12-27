@@ -114,7 +114,7 @@ still see the old (remote) `default-directory' and the new buffer would
 inherit it — at which point `ghostel-exec's `(file-remote-p
 default-directory)' returns non-nil and it spawns the process via
 TRAMP.  Symptom: invoking `SPC d m' from a Ghostel buffer that's
-already an ET session to server fails with \"Tramp failed to
+already an ET session to the server fails with \"Tramp failed to
 connect\".  `let*' binds `default-directory' first, so the new buffer
 inherits the local DIR instead.
 
@@ -206,7 +206,7 @@ In a Ghostel buffer that's a fresh Eshell (`me/eshell-here'); in an
 Eshell buffer — or any buffer that isn't a terminal, e.g. Dired — it's
 a fresh Ghostel (`me/ghostel-here'), so the key always lands you in
 the shell you're not in.  Local dirs stay local; remote dirs follow
-the host (TRAMP-connected eshell, ET to server, TRAMP-spawned
+the host (TRAMP-connected eshell, ET to the server, TRAMP-spawned
 ghostel) — see those two functions for the routing."
   (interactive)
   (if (derived-mode-p 'ghostel-mode)
@@ -443,10 +443,10 @@ so other sources (ssh, gpg, the default `read-passwd') still run."
 ;; meow state):
 ;;   SPC d d — fresh Eshell (each call starts a new session)
 ;;   SPC d g — fresh local Ghostel terminal, cwd ~/code/example
-;;   SPC d m — fresh Ghostel ET session to server, cwd ~/code/example
+;;   SPC d m — fresh Ghostel ET session to the server, cwd ~/code/example
 ;;   SPC d s — this buffer's dir in the *other* shell: Ghostel buffer →
 ;;             fresh Eshell (TRAMP when remote); anything else → fresh
-;;             Ghostel (ET to server, local login shell locally,
+;;             Ghostel (ET to the server, local login shell locally,
 ;;             TRAMP spawn for other remotes)
 ;; TUI apps launched from Eshell are still routed to Ghostel via
 ;; `ghostel-eshell-visual-command-mode' (see eshell-conf.el).
