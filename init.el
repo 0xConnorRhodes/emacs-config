@@ -92,7 +92,6 @@
 (require 'eshell-conf)
 (require 'chat-with-file)
 (require 'enlight-config)
-(require 'dictation)
 (require 'locked-mode)
 ;; The s2 storage module is a machine-local add-on (not tracked here);
 ;; load it only where the real file is deployed.
@@ -102,7 +101,7 @@
 ;; Personal knobs (harness/model/build flags). Loaded LAST so it can
 ;; override the defcustom defaults defined above.  Lives at the config
 ;; root (not lisp/), so load by path rather than `require'.  Optional:
-;; machines without it (server) shouldn't error out of init.
+;; machines without it shouldn't error out of init.
 (let ((user-options (expand-file-name "user-options.el" user-emacs-directory)))
   (when (file-exists-p user-options)
     (load-file user-options)))
@@ -147,7 +146,6 @@ the `require's are no-ops, so we force-load the modules listed below.")
     ("chat-with-file" . "lisp/")
     ("eshell-conf" . "lisp/")
     ("enlight-config" . "lisp/")
-    ("dictation" . "lisp/")
     ("locked-mode" . "lisp/")
     ("s2-storage" . "lisp/"))
   "Alist of (FEATURE . DIR) under `user-emacs-directory' to force-load on reload.")

@@ -21,9 +21,7 @@ and start Emacs.
   eshell's state is gitignored.
 - `scripts/`: `check-emacs-tests` (the test gate) and
   `scripts/bin/run-checks` (the push gate, which delegates to the
-  estate's central checks; full mode runs the test suites too), plus a
-  macOS helper that re-signs Emacs.app with the microphone
-  entitlement.
+  estate's central checks; full mode runs the test suites too).
 
 ## Tests
 
