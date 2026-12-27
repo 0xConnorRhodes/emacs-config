@@ -18,6 +18,15 @@
 (add-to-list 'default-frame-alist '(ns-transparent-titlebar . t))
 (add-to-list 'default-frame-alist '(ns-appearance . dark))
 
+;; Native-comp fix for macOS 27+: the libgccjit bundled in Emacs.app derives
+;; `-mmacosx-version-min' from the Darwin kernel version with a stale formula
+;; (Darwin 27 -> "18.0"), which clang rejects, so every native compile fails
+;; with "error invoking gcc driver".  An explicit deployment target bypasses
+;; that guess; async compile workers inherit it via `process-environment'.
+(when (and (eq system-type 'darwin)
+           (not (getenv "MACOSX_DEPLOYMENT_TARGET")))
+  (setenv "MACOSX_DEPLOYMENT_TARGET" "11.0"))
+
 ;; Always load the newest source: a stale .elc would otherwise shadow edits
 ;; to the hand-written lisp/*.el modules (e.g. an auto-save fix that never
 ;; takes effect until the .elc happens to be regenerated).
