@@ -19,18 +19,28 @@
 
 (defmacro me/test--with-tabs (tabs buffer-list &rest body)
   "Run BODY with frame `tabs'/`buffer-list' parameters set, then restored.
+The selected window shows the first buffer of BUFFER-LIST: tabspaces
+counts window-displayed buffers as members of the current tab, so a
+window left on *scratch* would leak it into the current workspace.
 A macro so `should' forms in BODY stay unevaluated until the
 parameters are installed."
   (declare (indent 2))
   `(let ((old-tabs (frame-parameter nil 'tabs))
-         (old-bl (frame-parameter nil 'buffer-list)))
+         (old-bl (frame-parameter nil 'buffer-list))
+         (old-bbl (frame-parameter nil 'buried-buffer-list))
+         (old-win-buf (window-buffer (selected-window)))
+         (bl ,buffer-list))
      (unwind-protect
          (progn
            (set-frame-parameter nil 'tabs ,tabs)
-           (set-frame-parameter nil 'buffer-list ,buffer-list)
+           (set-frame-parameter nil 'buffer-list bl)
+           (set-frame-parameter nil 'buried-buffer-list nil)
+           (when bl (set-window-buffer (selected-window) (car bl)))
            ,@body)
+       (set-window-buffer (selected-window) old-win-buf)
        (set-frame-parameter nil 'tabs old-tabs)
-       (set-frame-parameter nil 'buffer-list old-bl))))
+       (set-frame-parameter nil 'buffer-list old-bl)
+       (set-frame-parameter nil 'buried-buffer-list old-bbl))))
 
 (ert-deftest me/workspace-buffers-reads-current-and-wc-bl ()
   (let* ((a (get-buffer-create " *ws-a*"))
