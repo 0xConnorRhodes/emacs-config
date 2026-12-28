@@ -56,14 +56,14 @@
 (defcustom me/ghostel-et-hosts '("m")
   "Remote hosts `me/ghostel-here' reaches via Eternal Terminal.
 A remote (TRAMP) `default-directory' whose host is in this list opens
-a Ghostel buffer running `et -p PORT -e HOST' — the `SPC d m'
-transport — instead of spawning the shell over TRAMP.  Entries must
-be `et' targets (and ssh aliases) reachable from this machine."
+a Ghostel buffer running `et -p PORT -e HOST' instead of spawning the
+shell over TRAMP.  Entries must be `et' targets (and ssh aliases)
+reachable from this machine."
   :type '(repeat string)
   :group 'me/terminal)
 
 (defcustom me/ghostel-et-port "00000"
-  "`-p' port passed to `et' by `me/ghostel-et' / `me/ghostel-server'."
+  "`-p' port passed to `et' by `me/ghostel-et'."
   :type 'string
   :group 'me/terminal)
 
@@ -74,7 +74,7 @@ Always creates a new shell (never reuses an existing ghostel buffer),
 so each call — including from a freshly split window — gives an
 independent terminal.  Passes the non-numeric prefix arg through to
 `ghostel', which is what forces a brand-new buffer.  The shell starts
-in `~/code/example'.
+in `~/'.
 
 `default-directory' is forced local so a TRAMP dir cannot leak in.
 On macOS, `ghostel-macos-login-shell' is let-bound to nil: `/usr/bin/login
@@ -83,7 +83,7 @@ On macOS, `ghostel-macos-login-shell' is let-bound to nil: `/usr/bin/login
 without going through login(1).  See
 `learnings/ghostel-macos-login-resets-cwd.md'."
   (interactive)
-  (let* ((default-directory (expand-file-name "~/code/example/"))
+  (let* ((default-directory (expand-file-name "~/"))
          (ghostel-macos-login-shell nil)
          (ghostel-shell (list (or (getenv "SHELL") "/bin/bash") "-l")))
     (ghostel '(4))))
@@ -113,7 +113,7 @@ form BEFORE any binding takes effect, so `generate-new-buffer' would
 still see the old (remote) `default-directory' and the new buffer would
 inherit it — at which point `ghostel-exec's `(file-remote-p
 default-directory)' returns non-nil and it spawns the process via
-TRAMP.  Symptom: invoking `SPC d m' from a Ghostel buffer that's
+TRAMP.  Symptom: opening an ET session from a Ghostel buffer that's
 already an ET session to the server fails with \"Tramp failed to
 connect\".  `let*' binds `default-directory' first, so the new buffer
 inherits the local DIR instead.
@@ -125,12 +125,6 @@ object); callers that need the buffer can use it."
     (switch-to-buffer buf)
     (ghostel-exec buf program args)
     buf))
-
-(defun me/ghostel-server ()
-  "Open a fresh Ghostel terminal buffer connected to the server.
-Runs Eternal Terminal (`et -p 00000 m`) and lands in `~/code/example`."
-  (interactive)
-  (me/ghostel-et "m" "~/code/example" "*server*"))
 
 (defun me/ghostel--et-cd-arg (dir)
   "Return a shell-safe `cd DIR' argument for `et -c'.
@@ -144,8 +138,8 @@ inside quotes stays literal, `$HOME' still expands."
 
 (defun me/ghostel-et (host dir &optional buf-name)
   "Open a fresh Ghostel buffer running Eternal Terminal to HOST in DIR.
-`me/ghostel-server' with parameters, so `me/ghostel-here' can reach
-any host in `me/ghostel-et-hosts'.  `et -c' types the cd command into
+Used by `me/ghostel-here' to reach any host in
+`me/ghostel-et-hosts'.  `et -c' types the cd command into
 the remote shell as if entered at the prompt; `-e' (`--noexit') keeps
 the session open afterwards instead of appending `; exit' (the default
 for `-c').  The `et' client itself always runs on this machine —
@@ -181,7 +175,7 @@ In an Eshell buffer that's the prompt's directory (eshell updates
 directory gets a local login shell there — the same spawn as `SPC d
 g'.  A remote directory on a host in `me/ghostel-et-hosts' (e.g.
 `/ssh:m:~/code/example') gets an Eternal Terminal session to that host
-that cds to the same directory (the `SPC d m' transport).  Any other
+that cds to the same directory (see `me/ghostel-et').  Any other
 remote host gets ghostel's own TRAMP spawn — the shell runs on the
 remote host through `start-file-process'
 (`ghostel--start-process')."
@@ -442,8 +436,7 @@ so other sources (ssh, gpg, the default `read-passwd') still run."
 ;; SPC d is the terminal/shell dispatcher prefix (available from any
 ;; meow state):
 ;;   SPC d d — fresh Eshell (each call starts a new session)
-;;   SPC d g — fresh local Ghostel terminal, cwd ~/code/example
-;;   SPC d m — fresh Ghostel ET session to the server, cwd ~/code/example
+;;   SPC d g — fresh local Ghostel terminal, cwd ~
 ;;   SPC d s — this buffer's dir in the *other* shell: Ghostel buffer →
 ;;             fresh Eshell (TRAMP when remote); anything else → fresh
 ;;             Ghostel (ET to the server, local login shell locally,
@@ -454,7 +447,6 @@ so other sources (ssh, gpg, the default `read-passwd') still run."
   (meow-leader-define-key
    '("dd" . me/eshell)
    '("dg" . me/terminal)
-   '("dm" . me/ghostel-server)
    '("ds" . me/shell-swap)
    ;; SPC i m — Claude Code in a Ghostel buffer, working dir $NOTES_DIR.
    '("i m" . me/ghostel-claude-notes)))
